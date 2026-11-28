@@ -346,6 +346,8 @@ export class GoogleOAuthService {
             activity: 'sedentary',
           },
           loggedToday: defaultLoggedToday._id,
+          isRpeRir: false,
+          isWorkoutsPublic: true,
         })
 
         await DayService.add(defaultLoggedToday as any, String(user._id))

@@ -66,6 +66,8 @@ export class AuthService {
         password: hash,
         details: UserService.getDefaultDetails(credentials.fullname),
         loggedToday: defaultLoggedToday._id,
+        isRpeRir: false,
+        isWorkoutsPublic: true,
       })
     }
 

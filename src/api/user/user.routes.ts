@@ -21,6 +21,7 @@ router.get('/', requireTrainerSearch, UserController.getUsers)
 router.get('/remember/:id', UserController.rememberUser)
 router.get('/:id', ownOrTrainee, UserController.getUser)
 router.post('/add-trainee', addTrainee, UserController.addTrainee)
+router.put('/:id/settings', ownOrTrainee, UserController.updateSettings)
 router.put('/:id', ownOrTrainee, UserController.updateUser)
 router.delete('/:id', selfOnly, UserController.deleteUser)
 

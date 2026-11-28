@@ -25,6 +25,8 @@ export interface IUser extends mongoose.Document {
   googleRefreshToken?: string
   googleHealthConnectedAt?: Date
   activeWorkoutsCount?: number
+  isRpeRir?: boolean
+  isWorkoutsPublic?: boolean
 }
 
 interface UserDetails {
@@ -128,6 +130,12 @@ const userSchema = new mongoose.Schema(
     },
     activeWorkoutsCount: {
       type: Number,
+    },
+    isRpeRir: {
+      type: Boolean,
+    },
+    isWorkoutsPublic: {
+      type: Boolean,
     },
   },
   {

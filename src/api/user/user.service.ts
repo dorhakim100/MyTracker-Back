@@ -338,6 +338,8 @@ export class UserService {
 
       return {
         ...user,
+        isRpeRir: user.isRpeRir !== false,
+        isWorkoutsPublic: user.isWorkoutsPublic !== false,
         details: normalizeUserDetails(user.details as UserDetailsFields),
         activeWorkoutsCount,
         streaks: {
@@ -387,6 +389,19 @@ export class UserService {
         userToUpdate as unknown as Record<string, unknown>
       )
 
+      if (
+        'isRpeRir' in sanitized &&
+        typeof sanitized.isRpeRir !== 'boolean'
+      ) {
+        throw new Error('isRpeRir must be a boolean')
+      }
+      if (
+        'isWorkoutsPublic' in sanitized &&
+        typeof sanitized.isWorkoutsPublic !== 'boolean'
+      ) {
+        throw new Error('isWorkoutsPublic must be a boolean')
+      }
+
       if (sanitized.details) {
         const existingUser = await User.findById(userId).select('details')
         if (!existingUser) {
@@ -406,6 +421,46 @@ export class UserService {
       return aggregatedUser
     } catch (err) {
       logger.error(`Failed to update user ${userId}`, err)
+      throw err
+    }
+  }
+
+  static async updateSettings(
+    userId: string,
+    body: Record<string, unknown> | null
+  ) {
+    try {
+      const fields = ['isFixedMenu', 'isRpeRir', 'isWorkoutsPublic'] as const
+      if (!body || typeof body !== 'object' || Array.isArray(body)) {
+        throw new Error('No settings to update')
+      }
+
+      const update: Partial<Record<(typeof fields)[number], boolean>> = {}
+      for (const field of fields) {
+        if (!(field in body)) continue
+        const value = body[field]
+        if (typeof value !== 'boolean') {
+          throw new Error(`${field} must be a boolean`)
+        }
+        update[field] = value
+      }
+
+      if (Object.keys(update).length === 0) {
+        throw new Error('No settings to update')
+      }
+
+      const updatedUser = await User.findByIdAndUpdate(
+        userId,
+        { $set: update },
+        { new: true }
+      )
+      if (!updatedUser) {
+        throw new Error(`Failed to update user ${userId}`)
+      }
+
+      return update
+    } catch (err) {
+      logger.error(`Failed to update settings for user ${userId}`, err)
       throw err
     }
   }
@@ -438,6 +493,8 @@ export class UserService {
         details: UserService.getDefaultDetails(traineeForm.fullname),
         password: '',
         isAddedByTrainer: true,
+        isRpeRir: true,
+        isWorkoutsPublic: true,
       }
 
       const trainee = await User.create(userToCreate)

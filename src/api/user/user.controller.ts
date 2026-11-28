@@ -62,7 +62,25 @@ export class UserController {
       logger.error('Failed to update user', err)
       const message =
         err instanceof Error ? err.message : 'Failed to update user'
-      const isValidationError = message.includes('dailyStepsGoal')
+      const isValidationError =
+        message.includes('dailyStepsGoal') ||
+        message.includes('isRpeRir') ||
+        message.includes('isWorkoutsPublic')
+      res.status(isValidationError ? 400 : 500).send({ err: message })
+    }
+  }
+
+  static async updateSettings(req: Request, res: Response) {
+    try {
+      const settings = await UserService.updateSettings(req.params.id, req.body)
+      res.json(settings)
+    } catch (err: any) {
+      logger.error('Failed to update user settings', err)
+      const message =
+        err instanceof Error ? err.message : 'Failed to update user settings'
+      const isValidationError =
+        message.includes('must be a boolean') ||
+        message.includes('No settings to update')
       res.status(isValidationError ? 400 : 500).send({ err: message })
     }
   }
