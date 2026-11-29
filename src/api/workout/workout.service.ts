@@ -233,6 +233,9 @@ export class WorkoutService {
               },
             },
           },
+          weekNumber: {
+            $max: '$instructions.weekNumber',
+          },
         },
       },
       {
