@@ -5,7 +5,11 @@ import { SetFilter } from '@/types/Exercise/Set'
 import { aggregateVolume } from './set.volume'
 import { countsInVolume } from './set-type'
 import { buildSetChart, SetChartViewBy } from './set.chart'
-import { ChartRange, daysAgo, rangeDayCount } from '../../utils/chart-series.util'
+import {
+  ChartRange,
+  daysAgo,
+  rangeDayCount,
+} from '../../utils/chart-series.util'
 
 export class SetService {
   /**
@@ -47,8 +51,14 @@ export class SetService {
   }
   static async query(filterBy: SetFilter = {}) {
     try {
-      logger.info('filterBy', filterBy)
-      const { from: fromRaw, to: toRaw, skip: skipRaw, limit: limitRaw, calculation, ...rest } = filterBy
+      const {
+        from: fromRaw,
+        to: toRaw,
+        skip: skipRaw,
+        limit: limitRaw,
+        calculation,
+        ...rest
+      } = filterBy
       const from = fromRaw ? new Date(fromRaw) : undefined
       const skip = Number(skipRaw) || 0
       const limit = Number(limitRaw) || 0
@@ -104,7 +114,11 @@ export class SetService {
         .sort({ createdAt: -1, setNumber: 1 })
         .lean()
 
-      return buildSetChart(sets.filter((set) => countsInVolume(set)), range, viewBy)
+      return buildSetChart(
+        sets.filter((set) => countsInVolume(set)),
+        range,
+        viewBy
+      )
     } catch (err) {
       logger.error('Failed to get set chart', err)
       throw err

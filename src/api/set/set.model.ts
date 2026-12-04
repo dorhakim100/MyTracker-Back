@@ -63,8 +63,16 @@ const setSchema = new mongoose.Schema(
       required: false,
     },
     type: {
-      type: String,
+      type: mongoose.Schema.Types.Mixed,
       required: false,
+      validate: {
+        validator: (value: unknown) =>
+          typeof value === 'string' ||
+          (typeof value === 'object' &&
+            value !== null &&
+            !Array.isArray(value)),
+        message: 'Value must be a string or an object',
+      },
     },
     restingTime: {
       type: Number,

@@ -2,7 +2,10 @@ import { Response, NextFunction } from 'express'
 import jwt from 'jsonwebtoken'
 import { Model } from 'mongoose'
 import type { AuthRequest, JWTPayload } from './auth.middleware'
-import { canAccessUser, isTrainerAccount } from '../services/user-access.service'
+import {
+  canAccessUser,
+  isTrainerAccount,
+} from '../services/user-access.service'
 import { TrainerRequest } from '../api/trainer-request/trainer-request.model'
 
 type Bag = 'query' | 'body' | 'params'
@@ -72,7 +75,10 @@ function idList(value: unknown): string[] {
   if (Array.isArray(value)) return value.flatMap((item) => idList(item))
   const id = asId(value)
   if (!id) return []
-  return id.split(',').map((part) => part.trim()).filter(Boolean)
+  return id
+    .split(',')
+    .map((part) => part.trim())
+    .filter(Boolean)
 }
 
 function sendUnauthenticated(res: Response) {
@@ -303,12 +309,9 @@ export function requireListAccess(options: {
         } catch {
           return sendNotAllowed(res)
         }
-        const result = await ownerAllowed(
-          actorId,
-          session,
-          'userId',
-          { allowTrainer }
-        )
+        const result = await ownerAllowed(actorId, session, 'userId', {
+          allowTrainer,
+        })
         if (result !== 'ok') return sendNotAllowed(res)
       }
     }
@@ -324,7 +327,9 @@ export function requireRequestParty(fields: Array<'trainerId' | 'traineeId'>) {
 
     let request: LooseDoc | null
     try {
-      request = (await TrainerRequest.findById(req.params.id).lean()) as LooseDoc | null
+      request = (await TrainerRequest.findById(
+        req.params.id
+      ).lean()) as LooseDoc | null
     } catch {
       return next()
     }
