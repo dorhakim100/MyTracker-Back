@@ -4,16 +4,71 @@ import { logger } from '../../services/logger.service'
 import { LoggedToday } from '@/types/LoggedToday/LoggedToday'
 import { getDateFromISO } from '../../services/utils'
 import { User } from '../user/user.model'
+import { GoalModel } from '../goal/goal.model'
+import { todayKey } from '../health/activity-dates'
 
 export class DayService {
+  static async stampTodayGoalCalories(userId: string, goalCalories: number) {
+    const calories = Math.round(Number(goalCalories) || 0)
+    if (!userId || !calories) return
+
+    try {
+      await Day.updateOne(
+        { userId, date: todayKey() },
+        { $set: { goalCalories: calories } }
+      )
+    } catch (err) {
+      logger.error('DayService.stampTodayGoalCalories failed', err)
+      throw err
+    }
+  }
+
+  /**
+   * Freeze days in the previous goal's window to that calorie target so charts
+   * keep the old band after a calorie edit / goal switch.
+   * `sinceStartMs` limits the stamp to that goal's start → yesterday.
+   */
+  static async freezePastDaysGoalCalories(
+    userId: string,
+    goalCalories: number,
+    sinceStartMs?: number
+  ) {
+    const calories = Math.round(Number(goalCalories) || 0)
+    if (!userId || !calories) return
+
+    const dateFilter: { $lt: string; $gte?: string } = { $lt: todayKey() }
+    if (sinceStartMs != null) {
+      dateFilter.$gte = keyFromMs(sinceStartMs)
+    }
+
+    try {
+      await Day.updateMany(
+        {
+          userId,
+          date: dateFilter,
+          $or: [
+            { goalCalories: { $exists: false } },
+            { goalCalories: null },
+            { goalCalories: 0 },
+          ],
+        },
+        { $set: { goalCalories: calories } }
+      )
+    } catch (err) {
+      logger.error('DayService.freezePastDaysGoalCalories failed', err)
+      throw err
+    }
+  }
+
   static async upsertFromLoggedToday(params: {
     userId: string
     date: string
     logs: Array<string | mongoose.Types.ObjectId | { _id: string }>
     calories: number
+    goalCalories?: number
   }): Promise<IDay> {
     try {
-      const { userId, date, logs, calories } = params
+      const { userId, date, logs, calories, goalCalories } = params
       const logIdsAsStrings = (logs || [])
         .map((id: any) => {
           if (!id) return null
@@ -24,9 +79,17 @@ export class DayService {
         })
         .filter(Boolean) as string[]
 
+      const $set: {
+        logs: string[]
+        calories: number
+        goalCalories?: number
+      } = { logs: logIdsAsStrings, calories }
+      const stamped = Math.round(Number(goalCalories) || 0)
+      if (stamped > 0) $set.goalCalories = stamped
+
       const day = await Day.findOneAndUpdate(
         { userId, date },
-        { $set: { logs: logIdsAsStrings, calories } },
+        { $set },
         { new: true, upsert: true }
       )
       return day
@@ -110,9 +173,35 @@ export class DayService {
       const dayStartMs = new Date(`${dateFromISO}T00:00:00.000Z`).getTime()
       const dayEndMs = new Date(`${dateFromISO}T23:59:59.999Z`).getTime()
 
-      const isExistingDay = await Day.findOne({ userId, date: dateFromISO })
-      if (!isExistingDay) {
-        await Day.create({ userId, date: dateFromISO })
+      const isDayExisting = await Day.findOne({ userId, date: dateFromISO })
+      const goals = await GoalModel.find({
+        userId,
+        startDate: { $lte: dayEndMs },
+      })
+        .select('dailyCalories startDate endDate endedAt isSelected')
+        .lean()
+      const covering = pickGoalForDay(goals, dayStartMs, dayEndMs)
+      const resolvedCalories = Math.round(
+        Number(covering?.dailyCalories) || 0
+      )
+      const storedCalories = Math.round(
+        Number(isDayExisting?.goalCalories) || 0
+      )
+      // Keep an existing stamp; only fill when missing. Never overwrite a
+      // historical day with the currently selected goal's calories.
+      const goalCalories = storedCalories || resolvedCalories
+
+      if (!isDayExisting) {
+        await Day.create({
+          userId,
+          date: dateFromISO,
+          goalCalories: goalCalories || undefined,
+        })
+      } else if (!storedCalories && resolvedCalories) {
+        await Day.updateOne(
+          { _id: isDayExisting._id },
+          { $set: { goalCalories: resolvedCalories } }
+        )
       }
 
       const [day] = await Day.aggregate([
@@ -175,7 +264,14 @@ export class DayService {
             as: 'weightArray',
           },
         },
-        { $addFields: { weight: { $arrayElemAt: ['$weightArray', 0] } } },
+        {
+          $addFields: {
+            weight: { $arrayElemAt: ['$weightArray', 0] },
+            goalCalories: {
+              $ifNull: ['$goalCalories', goalCalories || null],
+            },
+          },
+        },
         { $project: { logObjectIds: 0, weightArray: 0 } },
       ])
 
@@ -198,6 +294,7 @@ export class DayService {
   }
 
   static async listByUser(userId: string, limit = 30): Promise<IDay[]> {
+    console.log('listByUser', userId, limit)
     try {
       const days = await Day.aggregate([
         { $match: { userId } },
@@ -273,7 +370,7 @@ export class DayService {
     try {
       const dayId = day._id
 
-      let dayToUpdate
+      let dayToUpdate: Partial<IDay> & { userId?: string }
 
       if (userId) {
         dayToUpdate = { ...day, userId }
@@ -292,4 +389,49 @@ export class DayService {
       throw err
     }
   }
+}
+
+type GoalForDay = {
+  dailyCalories?: number
+  startDate?: number
+  endDate?: number | null
+  endedAt?: number | null
+  isSelected?: boolean
+}
+
+/** Goal that covered this day. `endedAt` / `endDate` may be undefined. */
+function pickGoalForDay(
+  goals: GoalForDay[],
+  dayStartMs: number,
+  dayEndMs: number
+): GoalForDay | null {
+  let match: GoalForDay | null = null
+  for (const goal of goals) {
+    if (goal.startDate == null || goal.startDate > dayEndMs) continue
+    const endMs = goal.endedAt ?? goal.endDate
+    if (endMs != null && endMs < dayStartMs) continue
+    if (!match || (goal.startDate ?? 0) > (match.startDate ?? 0)) {
+      match = goal
+    }
+  }
+  if (match) return match
+
+  let selected: GoalForDay | null = null
+  for (const goal of goals) {
+    if (!goal.isSelected || goal.startDate == null) continue
+    if (goal.startDate > dayEndMs) continue
+    if (
+      !selected ||
+      (goal.startDate ?? 0) > (selected.startDate ?? 0)
+    ) {
+      selected = goal
+    }
+  }
+  return selected
+}
+
+function keyFromMs(ms: number) {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jerusalem',
+  }).format(new Date(ms))
 }

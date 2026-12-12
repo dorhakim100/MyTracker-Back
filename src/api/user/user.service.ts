@@ -55,7 +55,7 @@ export class UserService {
   static async getById(userId: string, vendor?: ActivityVendor) {
     try {
       const today = getDateFromISO(new Date().toISOString())
-      await DayService.getByUserAndDate(userId, today)
+      const dayObject = await DayService.getByUserAndDate(userId, today)
 
       const [user] = await User.aggregate([
         // 1) Find the user
@@ -322,8 +322,9 @@ export class UserService {
       }
 
       const countedUserId = String(user._id)
-      const activeWorkoutsCount =
-        await WorkoutService.getActiveWorkoutsCount(countedUserId)
+      const activeWorkoutsCount = await WorkoutService.getActiveWorkoutsCount(
+        countedUserId
+      )
 
       if (user.activeWorkoutsCount !== activeWorkoutsCount) {
         await User.findByIdAndUpdate(countedUserId, { activeWorkoutsCount })
@@ -389,10 +390,7 @@ export class UserService {
         userToUpdate as unknown as Record<string, unknown>
       )
 
-      if (
-        'isRpeRir' in sanitized &&
-        typeof sanitized.isRpeRir !== 'boolean'
-      ) {
+      if ('isRpeRir' in sanitized && typeof sanitized.isRpeRir !== 'boolean') {
         throw new Error('isRpeRir must be a boolean')
       }
       if (

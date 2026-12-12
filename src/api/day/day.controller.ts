@@ -33,12 +33,13 @@ export class DayController {
 
   static async upsert(req: Request, res: Response) {
     try {
-      const { userId, date, logs, calories } = req.body
+      const { userId, date, logs, calories, goalCalories } = req.body
       const day = await DayService.upsertFromLoggedToday({
         userId,
         date,
         logs,
         calories,
+        goalCalories,
       })
       res.json(day)
     } catch (err: any) {

@@ -5,6 +5,7 @@ export interface IDay extends mongoose.Document {
   date: string
   logs: string[]
   calories: number
+  goalCalories?: number
   createdAt: Date
   updatedAt: Date
 }
@@ -29,6 +30,10 @@ const daySchema = new mongoose.Schema(
     calories: {
       type: Number,
       default: 0,
+    },
+    goalCalories: {
+      type: Number,
+      required: false,
     },
   },
   {

@@ -11,6 +11,7 @@ export interface IGoal {
   target: 'lose' | 'maintain' | 'gain'
   targetWeight: number
   updatedAt: number
+  endedAt?: number | null
 }
 
 const goalSchema = new mongoose.Schema(
@@ -59,6 +60,10 @@ const goalSchema = new mongoose.Schema(
     updatedAt: {
       type: Number,
       default: () => Date.now(),
+    },
+    endedAt: {
+      type: Number,
+      default: null,
     },
   },
   {

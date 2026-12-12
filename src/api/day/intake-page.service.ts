@@ -29,6 +29,7 @@ type GoalSpan = {
 type FoodDay = {
   date: string
   calories?: number
+  goalCalories?: number
   logs?: string[]
 }
 
@@ -84,15 +85,15 @@ async function getLiveStreak(userId: string) {
   const today = todayKey()
   const [foodDays, goals] = await Promise.all([
     Day.find({ userId, date: { $lte: today } })
-      .select('date calories logs')
+      .select('date calories logs goalCalories')
       .lean(),
     GoalModel.find({ userId })
-      .select('dailyCalories target startDate endDate isSelected')
+      .select('dailyCalories target startDate endDate endedAt isSelected')
       .lean(),
   ])
   const foodByDate = new Map(foodDays.map((day) => [day.date, day]))
-  const read = (date: string) =>
-    readDay(date, foodByDate, goals.flatMap(toSpan))
+  const spans = goals.flatMap(toSpan)
+  const read = (date: string) => readDay(date, foodByDate, spans)
 
   return {
     count: countStreak(read, today, today),
@@ -113,10 +114,10 @@ async function getPage(
   const window = buildWindow(frame, requestedEnd, today)
   const [foodDays, goals] = await Promise.all([
     Day.find({ userId, date: { $lte: today } })
-      .select('date calories logs')
+      .select('date calories logs goalCalories')
       .lean(),
     GoalModel.find({ userId })
-      .select('dailyCalories target startDate endDate isSelected')
+      .select('dailyCalories target startDate endDate endedAt isSelected')
       .lean(),
   ])
   const foodByDate = new Map(foodDays.map((day) => [day.date, day]))
@@ -165,20 +166,69 @@ function readDay(
   const food = foodByDate.get(date)
   const logged = hasLogs(food)
   const value = logged ? Math.round(Number(food?.calories) || 0) : 0
-  const goal = goalFor(date, spans)
-  const hit = Boolean(
-    goal && logged && value >= goal.rangeLow && value <= goal.rangeHigh
-  )
+  const spanGoal = goalFor(date, spans)
+  const stamped = Math.round(Number(food?.goalCalories) || 0)
+
+  // Stamped calories only override the *selected* goal's template — used after
+  // a mid-goal calorie edit (freeze). Wrong stamps on older goals are ignored
+  // so historical bars keep their template dailyCalories / target.
+  if (
+    stamped > 0 &&
+    spanGoal?.selected &&
+    stamped !== spanGoal.dailyCalories
+  ) {
+    const rangeLow = Math.max(0, stamped - 200)
+    const rangeHigh = stamped + 200
+    return {
+      date,
+      logged,
+      value,
+      goal: stamped,
+      target: spanGoal.target,
+      rangeLow,
+      rangeHigh,
+      hit: Boolean(logged && value >= rangeLow && value <= rangeHigh),
+    }
+  }
+
+  if (spanGoal) {
+    const hit = Boolean(
+      logged && value >= spanGoal.rangeLow && value <= spanGoal.rangeHigh
+    )
+    return {
+      date,
+      logged,
+      value,
+      goal: spanGoal.dailyCalories,
+      target: spanGoal.target,
+      rangeLow: spanGoal.rangeLow,
+      rangeHigh: spanGoal.rangeHigh,
+      hit,
+    }
+  }
+
+  if (stamped > 0) {
+    const rangeLow = Math.max(0, stamped - 200)
+    const rangeHigh = stamped + 200
+    return {
+      date,
+      logged,
+      value,
+      goal: stamped,
+      target: 'maintain',
+      rangeLow,
+      rangeHigh,
+      hit: Boolean(logged && value >= rangeLow && value <= rangeHigh),
+    }
+  }
 
   return {
     date,
     logged,
     value,
-    goal: goal?.dailyCalories ?? 0,
-    target: goal?.target ?? null,
-    rangeLow: goal?.rangeLow,
-    rangeHigh: goal?.rangeHigh,
-    hit,
+    goal: 0,
+    target: null,
+    hit: false,
   }
 }
 
@@ -191,6 +241,7 @@ function toSpan(goal: {
   target?: string
   startDate?: number
   endDate?: number | null
+  endedAt?: number | null
   isSelected?: boolean
 }): GoalSpan[] {
   const calories = Math.round(Number(goal.dailyCalories) || 0)
@@ -202,12 +253,14 @@ function toSpan(goal: {
   ) {
     return []
   }
+  // endedAt may be undefined on older docs — fall back to endDate, else open.
+  const endMs = goal.endedAt ?? goal.endDate
   return [
     {
       dailyCalories: calories,
       target: goal.target,
       start: keyFromMs(goal.startDate),
-      end: goal.endDate ? keyFromMs(goal.endDate) : null,
+      end: endMs != null ? keyFromMs(endMs) : null,
       startMs: goal.startDate,
       rangeLow: Math.max(0, calories - 200),
       rangeHigh: calories + 200,
