@@ -12,8 +12,17 @@ import {
   MUSCLE_GROUP_IDS,
   MuscleGroupId,
 } from './muscle-map'
+import {
+  chartGroupsForEquipment,
+  EQUIPMENT_GROUP_IDS,
+  EquipmentGroupId,
+} from './equipment-map'
 import { asId, sessionsForUser, workoutsByIds } from './stats.sessions'
 import { countsInVolume } from '../set/set-type'
+
+export type DistributionBy = 'muscle' | 'equipment'
+
+type GroupId = MuscleGroupId | EquipmentGroupId
 
 interface ExerciseRow {
   exerciseId: string
@@ -29,7 +38,7 @@ interface RoutineRow {
 }
 
 interface GroupBucket {
-  id: MuscleGroupId
+  id: GroupId
   sets: number
   volume: number
   routines: Map<string, RoutineRow>
@@ -43,14 +52,28 @@ function setVolume(set: {
   return (set.weight?.actual ?? 0) * (set.reps?.actual ?? 0)
 }
 
-function emptyGroups() {
-  return MUSCLE_GROUP_IDS.map((id) => ({
+function emptyGroups(by: DistributionBy) {
+  const ids = by === 'equipment' ? EQUIPMENT_GROUP_IDS : MUSCLE_GROUP_IDS
+  return ids.map((id) => ({
     id,
     sets: 0,
     volume: 0,
     routines: new Map<string, RoutineRow>(),
     exercises: new Map<string, ExerciseRow>(),
   }))
+}
+
+function groupsForExercise(
+  by: DistributionBy,
+  exercise: {
+    mainMuscles?: string[]
+    secondaryMuscles?: string[]
+    equipments?: string[]
+    equipment?: string[] | string
+  }
+): GroupId[] {
+  if (by === 'equipment') return chartGroupsForEquipment(exercise)
+  return chartGroupsForExercise(exercise)
 }
 
 function addExercise(
@@ -92,7 +115,8 @@ function publish(groups: GroupBucket[], withLists: boolean) {
 async function aggregate(
   forUserId: string,
   dates: string[] | null,
-  withLists: boolean
+  withLists: boolean,
+  by: DistributionBy
 ) {
   const today = israelToday()
   const sessions = (await sessionsForUser(forUserId, dates)).filter(
@@ -108,7 +132,7 @@ async function aggregate(
   ]
   const catalog = exerciseIds.length
     ? await ExerciseModel.find({ exerciseId: { $in: exerciseIds } }).select(
-        'exerciseId name image mainMuscles secondaryMuscles'
+        'exerciseId name image mainMuscles secondaryMuscles equipments equipment'
       )
     : []
   const catalogById = new Map(
@@ -123,7 +147,7 @@ async function aggregate(
     sessions.map((session) => [asId(session._id), session])
   )
 
-  const groups = emptyGroups()
+  const groups = emptyGroups(by)
   const groupById = new Map(groups.map((group) => [group.id, group]))
   const total = {
     sets: 0,
@@ -137,7 +161,7 @@ async function aggregate(
     if (!countsInVolume(set)) continue
     const exercise = catalogById.get(set.exerciseId)
     if (!exercise) continue
-    const hit = chartGroupsForExercise(exercise)
+    const hit = groupsForExercise(by, exercise)
     if (!hit.length) continue
 
     const volume = setVolume(set)
@@ -213,21 +237,23 @@ function numbersOnly(summary: Awaited<ReturnType<typeof aggregate>>) {
 export async function buildDistribution(
   forUserId: string,
   timeframe: DistributionTimeframe,
-  includePrevious: boolean
+  includePrevious: boolean,
+  by: DistributionBy = 'muscle'
 ) {
   const dates = datesFor(timeframe)
-  const current = await aggregate(forUserId, dates, true)
+  const current = await aggregate(forUserId, dates, true, by)
 
   let previous = null
   if (includePrevious && timeframe !== 'all') {
     const earlier = previousDatesFor(timeframe)
     if (earlier) {
-      previous = numbersOnly(await aggregate(forUserId, earlier, false))
+      previous = numbersOnly(await aggregate(forUserId, earlier, false, by))
     }
   }
 
   return {
     timeframe,
+    by,
     groups: current.groups,
     total: current.total,
     previous,

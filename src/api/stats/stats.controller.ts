@@ -65,10 +65,13 @@ export class StatsController {
         return
       }
       const includePrevious = req.query.includePrevious === 'true'
+      const byRaw = String(req.query.by || 'muscle')
+      const by = byRaw === 'equipment' ? 'equipment' : 'muscle'
       const distribution = await buildDistribution(
         forUserId,
         timeframe as DistributionTimeframe,
-        includePrevious
+        includePrevious,
+        by
       )
       res.json(distribution)
     } catch (err: any) {
