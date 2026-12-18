@@ -116,7 +116,10 @@ export class SetController {
 
   static async deleteSet(req: Request, res: Response) {
     try {
-      await SetService.remove(req.params.id)
+      const orderedSetIds = Array.isArray(req.body?.orderedSetIds)
+        ? req.body.orderedSetIds.map(String)
+        : []
+      await SetService.remove(req.params.id, orderedSetIds)
       res.send({ msg: 'Deleted successfully' })
     } catch (err: any) {
       logger.error('Failed to delete set', err)
@@ -204,10 +207,14 @@ export class SetController {
   ) {
     try {
       const { sessionId, exerciseId, setIndex } = req.params
+      const orderedSetIds = Array.isArray(req.body?.orderedSetIds)
+        ? req.body.orderedSetIds.map(String)
+        : []
       await SetService.removeBySessionIdAndExerciseIdAndSetIndex(
         sessionId,
         exerciseId,
-        Number(setIndex)
+        Number(setIndex),
+        orderedSetIds
       )
       res.send({ msg: 'Deleted successfully' })
     } catch (err: any) {

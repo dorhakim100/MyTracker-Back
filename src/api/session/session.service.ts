@@ -7,8 +7,6 @@ import { SetService } from '../set/set.service'
 import { Set } from '@/types/Exercise/Set'
 import { setTypeOf } from '../set/set-type'
 import { WorkoutService } from '../workout/workout.service'
-import { Workout } from '../workout/workout.model'
-import { ExerciseModel } from '../exercise/exercise.model'
 
 export class SessionService {
   private static getWorkoutLookupPipeline(includeInstructionExercises = false) {
@@ -84,7 +82,185 @@ export class SessionService {
           instructions: { $arrayElemAt: ['$instructions', 0] },
         },
       },
+      ...this.getRecordedSetStateStages(),
     ]
+  }
+
+  private static getRecordedSetStateStages(): mongoose.PipelineStage[] {
+    return [
+      {
+        $lookup: {
+          from: 'sets',
+          let: { sessionId: { $toString: '$_id' } },
+          pipeline: [
+            { $match: { $expr: { $eq: ['$sessionId', '$$sessionId'] } } },
+            { $sort: { setNumber: 1, createdAt: 1 } },
+          ],
+          as: 'recordedSets',
+        },
+      },
+      {
+        $addFields: {
+          instructions: {
+            $cond: [
+              { $ifNull: ['$instructions.exercises', false] },
+              {
+                $mergeObjects: [
+                  '$instructions',
+                  {
+                    exercises: {
+                      $map: {
+                        input: '$instructions.exercises',
+                        as: 'exercise',
+                        in: {
+                          $mergeObjects: [
+                            '$$exercise',
+                            {
+                              sets: {
+                                $let: {
+                                  vars: {
+                                    recordedForExercise: {
+                                      $filter: {
+                                        input: '$recordedSets',
+                                        as: 'recorded',
+                                        cond: {
+                                          $eq: [
+                                            { $toString: '$$recorded.exerciseId' },
+                                            { $toString: '$$exercise.exerciseId' },
+                                          ],
+                                        },
+                                      },
+                                    },
+                                  },
+                                  in: {
+                                    $map: {
+                                      input: {
+                                        $range: [
+                                          0,
+                                          {
+                                            $size: {
+                                              $ifNull: ['$$exercise.sets', []],
+                                            },
+                                          },
+                                        ],
+                                      },
+                                      as: 'index',
+                                      in: {
+                                        $let: {
+                                          vars: {
+                                            planned: {
+                                              $arrayElemAt: [
+                                                '$$exercise.sets',
+                                                '$$index',
+                                              ],
+                                            },
+                                            recorded: {
+                                              $arrayElemAt: [
+                                                '$$recordedForExercise',
+                                                '$$index',
+                                              ],
+                                            },
+                                          },
+                                          in: {
+                                            $cond: [
+                                              '$$recorded',
+                                              {
+                                                $mergeObjects: [
+                                                  '$$planned',
+                                                  {
+                                                    isDone: {
+                                                      $ifNull: [
+                                                        '$$recorded.isDone',
+                                                        false,
+                                                      ],
+                                                    },
+                                                    setId: { $toString: '$$recorded._id' },
+                                                    reps: {
+                                                      $ifNull: [
+                                                        '$$recorded.reps',
+                                                        '$$planned.reps',
+                                                      ],
+                                                    },
+                                                    weight: {
+                                                      $ifNull: [
+                                                        '$$recorded.weight',
+                                                        '$$planned.weight',
+                                                      ],
+                                                    },
+                                                    rpe: '$$recorded.rpe',
+                                                    rir: '$$recorded.rir',
+                                                    restingTime: {
+                                                      $ifNull: [
+                                                        '$$recorded.restingTime',
+                                                        '$$planned.restingTime',
+                                                      ],
+                                                    },
+                                                    isDuringWorkout:
+                                                      '$$recorded.isDuringWorkout',
+                                                    type: {
+                                                      $cond: [
+                                                        {
+                                                          $eq: [
+                                                            {
+                                                              $type: '$$recorded.type',
+                                                            },
+                                                            'object',
+                                                          ],
+                                                        },
+                                                        '$$recorded.type',
+                                                        {
+                                                          expected: {
+                                                            $ifNull: [
+                                                              '$$planned.type.expected',
+                                                              {
+                                                                $ifNull: [
+                                                                  '$$planned.type',
+                                                                  'normal',
+                                                                ],
+                                                              },
+                                                            ],
+                                                          },
+                                                          actual: {
+                                                            $ifNull: [
+                                                              '$$recorded.type',
+                                                              'normal',
+                                                            ],
+                                                          },
+                                                        },
+                                                      ],
+                                                    },
+                                                  },
+                                                ],
+                                              },
+                                              {
+                                                $mergeObjects: [
+                                                  '$$planned',
+                                                  { isDone: false },
+                                                ],
+                                              },
+                                            ],
+                                          },
+                                        },
+                                      },
+                                    },
+                                  },
+                                },
+                              },
+                            },
+                          ],
+                        },
+                      },
+                    },
+                  },
+                ],
+              },
+              '$instructions',
+            ],
+          },
+        },
+      },
+      { $unset: 'recordedSets' },
+    ] as mongoose.PipelineStage[]
   }
 
   private static getCommonProjection() {
@@ -108,17 +284,8 @@ export class SessionService {
         ...this.getCommonProjection(),
       ])
 
-      const instructions =
-        await InstructionsService.getNextInstructionsByWorkoutId({
-          workoutId: session[0].workoutId,
-        })
-
-      const sessionToSend = {
-        ...session[0],
-        instructions,
-      }
-
-      return sessionToSend || null
+      const result = session[0] || null
+      return result
     } catch (err) {
       logger.error(`SessionService.getById failed for ${sessionId}`, err)
       throw err
@@ -134,32 +301,44 @@ export class SessionService {
       if (!instructions) return null
 
       const instructionsId = String(instructions._id)
-      const [workout, session] = await Promise.all([
-        Workout.findById(workoutId).lean(),
-        Session.findByIdAndUpdate(
-          sessionId,
-          { workoutId, instructionsId },
-          { new: true }
-        ).lean(),
-        InstructionsService.markPlayed(instructions),
-      ])
+      const session = await Session.findByIdAndUpdate(
+        sessionId,
+        { workoutId, instructionsId },
+        { new: true }
+      ).lean()
+      await InstructionsService.markPlayed(instructions)
 
       if (!session) return null
 
-      const instructionExercises = await this.missingInstructionExercises(
-        workout?.exercises,
-        instructions.exercises
+      const createdSets = await this.handleSetsCreation(
+        instructions.exercises,
+        sessionId,
+        userId
       )
+      let createdIndex = 0
+      const exercisesWithSetIds = instructions.exercises.map((exercise) => ({
+        ...exercise,
+        sets: (exercise.sets || []).map((set: { setId?: string }, index: number) => {
+          const created = createdSets[createdIndex]
+          createdIndex += 1
+          return {
+            ...set,
+            setNumber: index + 1,
+            setId: created ? String(created._id) : undefined,
+          }
+        }),
+      }))
+      await InstructionsService.savePlayedExercises(
+        instructions._id,
+        exercisesWithSetIds
+      ).catch((err) => {
+        logger.error(
+          `Failed to save played instructions ${instructions._id}`,
+          err
+        )
+      })
 
-      this.finishPlay(instructions, sessionId, userId)
-
-      return {
-        ...session,
-        workout: workout
-          ? { ...workout, instructionExercises }
-          : workout,
-        instructions,
-      } as unknown as ISession
+      return this.getById(sessionId)
     } catch (err) {
       logger.error(`SessionService.playWorkout failed for ${sessionId}`, err)
       throw err
@@ -232,7 +411,9 @@ export class SessionService {
         return sessionResult || null
       }
 
-      if (sessionResult.instructions) return sessionResult || null
+      if (sessionResult.instructions) {
+        return sessionResult || null
+      }
       const instructions =
         await InstructionsService.getNextInstructionsByWorkoutId({
           workoutId: sessions[0].workoutId,
@@ -374,76 +555,6 @@ export class SessionService {
     }
   }
 
-  private static finishPlay(
-    instructions: {
-      _id: unknown
-      exercises: { exerciseId: string; sets: Set[] }[]
-    },
-    sessionId: string,
-    userId: string
-  ) {
-    InstructionsService.savePlayedExercises(
-      instructions._id,
-      instructions.exercises
-    ).catch((err) => {
-      logger.error(
-        `Failed to save played instructions ${instructions._id}`,
-        err
-      )
-    })
-    this.handleSetsCreation(instructions.exercises, sessionId, userId).catch(
-      (err) => {
-        logger.error(
-          `Failed to create sets in background for session ${sessionId}`,
-          err
-        )
-      }
-    )
-  }
-
-  private static async missingInstructionExercises(
-    workoutExercises: { exerciseId?: string }[] | undefined,
-    instructionExercises: { exerciseId?: string }[] | undefined
-  ) {
-    const onWorkout = new Set(
-      (workoutExercises || [])
-        .map((exercise) => exercise.exerciseId)
-        .filter((id): id is string => Boolean(id))
-    )
-    const missingIds = [
-      ...new Set(
-        (instructionExercises || []).flatMap((exercise) => {
-          const id = exercise.exerciseId
-          if (!id || onWorkout.has(id)) return []
-          return [id]
-        })
-      ),
-    ]
-    if (missingIds.length === 0) return []
-
-    const found = await ExerciseModel.find({
-      exerciseId: { $in: missingIds },
-    })
-      .select(
-        'name image gifUrl exerciseId muscleGroups mainMuscles secondaryMuscles equipments equipment'
-      )
-      .lean()
-
-    return found.map((exercise) => ({
-      name: exercise.name,
-      image: exercise.image,
-      gifUrl: exercise.gifUrl,
-      exerciseId: exercise.exerciseId,
-      muscleGroups: exercise.muscleGroups,
-      mainMuscles: exercise.mainMuscles,
-      secondaryMuscles: exercise.secondaryMuscles,
-      equipments:
-        exercise.equipments && exercise.equipments.length > 0
-          ? exercise.equipments
-          : exercise.equipment || [],
-    }))
-  }
-
   static async handleSetsCreation(
     exercises: { exerciseId: string; sets: Set[] }[],
     sessionId: string,
@@ -491,7 +602,9 @@ export class SessionService {
     })
 
     try {
-      await SetService.addSets(setsToSave)
+      await SetService.removeBySessionId(sessionId)
+      if (!setsToSave.length) return []
+      return SetService.addSets(setsToSave)
     } catch (err) {
       logger.error(
         `SessionService.handleSetsCreation failed for ${sessionId}`,

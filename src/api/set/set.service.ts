@@ -190,6 +190,9 @@ export class SetService {
   static async update(setId: string, setToUpdate: Partial<ISet>) {
     try {
       const sanitizedSet = this.sanitizeRpeRir(setToUpdate)
+      delete (sanitizedSet as { setNumber?: number }).setNumber
+      delete (sanitizedSet as { setId?: string }).setId
+      delete (sanitizedSet as { _id?: string })._id
 
       // Build update object with $unset for fields that need to be removed
       const update: any = { ...sanitizedSet }
@@ -223,9 +226,19 @@ export class SetService {
     }
   }
 
-  static async remove(setId: string) {
+  static async renumber(orderedSetIds: string[], skipId = '') {
+    await Promise.all(
+      orderedSetIds.map((id, index) => {
+        if (!id || id === skipId) return Promise.resolve()
+        return Set.updateOne({ _id: id }, { $set: { setNumber: index + 1 } })
+      })
+    )
+  }
+
+  static async remove(setId: string, orderedSetIds: string[] = []) {
     try {
       await Set.findByIdAndDelete(setId)
+      await this.renumber(orderedSetIds, setId)
     } catch (err) {
       logger.error(`Failed to remove set ${setId}`, err)
       throw err
@@ -259,7 +272,7 @@ export class SetService {
   static async addSets(sets: Omit<ISet, keyof mongoose.Document>[]) {
     try {
       const sanitizedSets = sets.map((set) => this.sanitizeRpeRir(set))
-      await Set.insertMany(sanitizedSets)
+      return Set.insertMany(sanitizedSets)
     } catch (err) {
       logger.error(`Failed to add sets`, err)
       throw err
@@ -273,6 +286,9 @@ export class SetService {
     set: Partial<ISet>
   ) {
     try {
+      const setId = (set as { setId?: string }).setId
+      if (setId) return this.update(setId, set)
+
       const sanitizedSet = this.sanitizeRpeRir(set)
 
       // Build update object with $unset for fields that need to be removed
@@ -333,10 +349,12 @@ export class SetService {
   static async removeBySessionIdAndExerciseIdAndSetIndex(
     sessionId: string,
     exerciseId: string,
-    setIndex: number
+    setIndex: number,
+    orderedSetIds: string[] = []
   ) {
     try {
       await Set.deleteOne({ sessionId, exerciseId, setNumber: setIndex + 1 })
+      await this.renumber(orderedSetIds)
     } catch (err) {
       logger.error(
         `Failed to remove set by session id and exercise id and set index`,
