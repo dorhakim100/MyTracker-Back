@@ -1,4 +1,5 @@
 import { Request, Response } from 'express'
+import { DayGoal } from './day.model'
 import { DayService } from './day.service'
 import { IntakePageService } from './intake-page.service'
 
@@ -47,6 +48,37 @@ export class DayController {
     }
   }
 
+  static async lookup(req: Request, res: Response) {
+    const { userId, date } = req.query as { userId?: string; date?: string }
+    try {
+      if (!userId || !date) {
+        return res.status(400).send({ err: 'Invalid day lookup' })
+      }
+      const day = await DayService.findByUserAndDate(userId, date)
+      return res.json(day)
+    } catch {
+      return res.status(500).send({ err: 'Failed to look up day' })
+    }
+  }
+
+  static async saveDayGoal(req: Request, res: Response) {
+    const { userId, date, dayGoal } = req.body as {
+      userId?: string
+      date?: string
+      dayGoal?: DayGoal
+    }
+    try {
+      const goal = readDayGoal(dayGoal)
+      if (!userId || !date || !goal) {
+        return res.status(400).send({ err: 'Invalid day goal' })
+      }
+      const day = await DayService.saveDayGoal(userId, date, goal)
+      return res.json(day)
+    } catch {
+      return res.status(400).send({ err: 'Failed to save day goal' })
+    }
+  }
+
   static async getById(req: Request, res: Response) {
     try {
       const day = await DayService.getById(req.params.id)
@@ -88,4 +120,15 @@ export class DayController {
       res.status(500).send({ err: 'Failed to update day' })
     }
   }
+}
+
+function readDayGoal(value: DayGoal | undefined): DayGoal | null {
+  if (!value) return null
+  const calories = Math.round(Number(value.calories))
+  const protein = Math.round(Number(value.protein))
+  const carbs = Math.round(Number(value.carbs))
+  const fat = Math.round(Number(value.fat))
+  const numbers = [calories, protein, carbs, fat]
+  if (!numbers.every((n) => Number.isFinite(n) && n >= 0)) return null
+  return { calories, protein, carbs, fat }
 }

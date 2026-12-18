@@ -30,6 +30,7 @@ type FoodDay = {
   date: string
   calories?: number
   goalCalories?: number
+  dayGoal?: { calories?: number }
   logs?: string[]
 }
 
@@ -85,7 +86,7 @@ async function getLiveStreak(userId: string) {
   const today = todayKey()
   const [foodDays, goals] = await Promise.all([
     Day.find({ userId, date: { $lte: today } })
-      .select('date calories logs goalCalories')
+      .select('date calories logs goalCalories dayGoal')
       .lean(),
     GoalModel.find({ userId })
       .select('dailyCalories target startDate endDate endedAt isSelected')
@@ -114,7 +115,7 @@ async function getPage(
   const window = buildWindow(frame, requestedEnd, today)
   const [foodDays, goals] = await Promise.all([
     Day.find({ userId, date: { $lte: today } })
-      .select('date calories logs goalCalories')
+      .select('date calories logs goalCalories dayGoal')
       .lean(),
     GoalModel.find({ userId })
       .select('dailyCalories target startDate endDate endedAt isSelected')
@@ -167,6 +168,29 @@ function readDay(
   const logged = hasLogs(food)
   const value = logged ? Math.round(Number(food?.calories) || 0) : 0
   const spanGoal = goalFor(date, spans)
+  const savedCalories = Math.round(Number(food?.dayGoal?.calories))
+  const hasDayGoal = Number.isFinite(Number(food?.dayGoal?.calories))
+
+  if (hasDayGoal) {
+    const rangeLow = Math.max(0, savedCalories - 200)
+    const rangeHigh = savedCalories + 200
+    return {
+      date,
+      logged,
+      value,
+      goal: savedCalories,
+      target: spanGoal?.target ?? null,
+      rangeLow,
+      rangeHigh,
+      hit: Boolean(
+        logged &&
+          spanGoal &&
+          value >= rangeLow &&
+          value <= rangeHigh
+      ),
+    }
+  }
+
   const stamped = Math.round(Number(food?.goalCalories) || 0)
 
   // Stamped calories only override the *selected* goal's template — used after

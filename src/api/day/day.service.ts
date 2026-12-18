@@ -1,4 +1,4 @@
-import { Day, IDay } from './day.model'
+import { Day, DayGoal, IDay } from './day.model'
 import mongoose from 'mongoose'
 import { logger } from '../../services/logger.service'
 import { LoggedToday } from '@/types/LoggedToday/LoggedToday'
@@ -389,6 +389,42 @@ export class DayService {
       throw err
     }
   }
+
+  /** Existing day, or nothing. Does not insert and does not stamp calories. */
+  static async findByUserAndDate(userId: string, date: string) {
+    const key = dayKey(date)
+    if (!userId || !key) return null
+    return Day.findOne({ userId, date: key }).lean()
+  }
+
+  /** Creates the day only here. Leaves logs, eaten calories, and goalCalories. */
+  static async saveDayGoal(userId: string, date: string, dayGoal: DayGoal) {
+    const key = dayKey(date)
+    if (!userId || !key) throw new Error('Invalid day goal')
+
+    const existing = await Day.findOne({ userId, date: key })
+    if (existing) {
+      await Day.updateOne({ _id: existing._id }, { $set: { dayGoal } })
+      return Day.findById(existing._id).lean()
+    }
+
+    const created = await Day.create({
+      userId,
+      date: key,
+      logs: [],
+      calories: 0,
+      dayGoal,
+    })
+
+    if (key === todayKey()) {
+      await User.updateOne(
+        { _id: userId, loggedToday: { $ne: String(created._id) } },
+        { $set: { loggedToday: String(created._id) } }
+      )
+    }
+
+    return created
+  }
 }
 
 type GoalForDay = {
@@ -428,6 +464,11 @@ function pickGoalForDay(
     }
   }
   return selected
+}
+
+function dayKey(date: string) {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(date)) return date
+  return getDateFromISO(date)
 }
 
 function keyFromMs(ms: number) {

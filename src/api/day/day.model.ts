@@ -1,11 +1,19 @@
 import mongoose from 'mongoose'
 
+export interface DayGoal {
+  calories: number
+  protein: number
+  carbs: number
+  fat: number
+}
+
 export interface IDay extends mongoose.Document {
   userId?: string
   date: string
   logs: string[]
   calories: number
   goalCalories?: number
+  dayGoal?: DayGoal
   createdAt: Date
   updatedAt: Date
 }
@@ -33,6 +41,18 @@ const daySchema = new mongoose.Schema(
     },
     goalCalories: {
       type: Number,
+      required: false,
+    },
+    dayGoal: {
+      type: new mongoose.Schema(
+        {
+          calories: Number,
+          protein: Number,
+          carbs: Number,
+          fat: Number,
+        },
+        { _id: false }
+      ),
       required: false,
     },
   },
