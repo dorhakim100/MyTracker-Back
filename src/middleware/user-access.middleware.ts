@@ -4,6 +4,7 @@ import { Model } from 'mongoose'
 import type { AuthRequest, JWTPayload } from './auth.middleware'
 import {
   canAccessUser,
+  canReadUser,
   isTrainerAccount,
 } from '../services/user-access.service'
 import { TrainerRequest } from '../api/trainer-request/trainer-request.model'
@@ -92,8 +93,10 @@ function sendNotAllowed(res: Response) {
 async function actorCan(
   actorId: string,
   subjectId: string,
-  allowTrainer: boolean
+  allowTrainer: boolean,
+  allowTraineeRead = false
 ) {
+  if (allowTraineeRead) return canReadUser(actorId, subjectId)
   return canAccessUser(actorId, subjectId, allowTrainer)
 }
 
@@ -124,7 +127,12 @@ export function requireUserAccess(
         if (rule.required) return res.status(400).send({ err: 'Missing user' })
         continue
       }
-      const allowed = await actorCan(actorId, id, rule.allowTrainer !== false)
+      const allowed = await actorCan(
+        actorId,
+        id,
+        rule.allowTrainer !== false,
+        req.method === 'GET'
+      )
       if (!allowed) return sendNotAllowed(res)
     }
 
@@ -149,7 +157,8 @@ async function ownerAllowed(
   actorId: string,
   doc: LooseDoc | null,
   ownerField: string,
-  options: DocOptions
+  options: DocOptions,
+  allowTraineeRead = false
 ) {
   if (!doc) return 'missing' as const
   const ownerId = asId(doc[ownerField])
@@ -159,7 +168,8 @@ async function ownerAllowed(
   const allowed = await actorCan(
     actorId,
     ownerId,
-    options.allowTrainer !== false
+    options.allowTrainer !== false,
+    allowTraineeRead
   )
   return allowed ? ('ok' as const) : ('denied' as const)
 }
@@ -190,7 +200,13 @@ export function requireDocAccess(
     if (!actorId) return sendUnauthenticated(res)
     if (!doc) return next()
 
-    const result = await ownerAllowed(actorId, doc, ownerField, options)
+    const result = await ownerAllowed(
+      actorId,
+      doc,
+      ownerField,
+      options,
+      req.method === 'GET'
+    )
     if (result === 'denied') return sendNotAllowed(res)
     next()
   }
@@ -225,7 +241,13 @@ export function requireManyDocs(
     if (!actorId) return sendUnauthenticated(res)
 
     for (const doc of docs) {
-      const result = await ownerAllowed(actorId, doc, ownerField, options)
+      const result = await ownerAllowed(
+        actorId,
+        doc,
+        ownerField,
+        options,
+        req.method === 'GET'
+      )
       if (result === 'denied') return sendNotAllowed(res)
     }
 
@@ -266,7 +288,13 @@ export function requireRelatedAccess(
       return sendNotAllowed(res)
     }
 
-    const result = await ownerAllowed(actorId, ownerDoc, ownerField, options)
+    const result = await ownerAllowed(
+      actorId,
+      ownerDoc,
+      ownerField,
+      options,
+      req.method === 'GET'
+    )
     if (result !== 'ok') return sendNotAllowed(res)
     next()
   }

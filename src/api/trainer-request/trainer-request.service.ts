@@ -350,6 +350,48 @@ export class TrainerRequestService {
     }
   }
 
+  static displayPrefs(request: {
+    showWorkouts?: boolean
+    showDailyMacros?: boolean
+    showDiary?: boolean
+  }) {
+    return {
+      showWorkouts: request.showWorkouts !== false,
+      showDailyMacros: request.showDailyMacros !== false,
+      showDiary: request.showDiary !== false,
+    }
+  }
+
+  static async updateDisplay(
+    requestId: string,
+    actorId: string,
+    prefs: {
+      showWorkouts?: boolean
+      showDailyMacros?: boolean
+      showDiary?: boolean
+    }
+  ) {
+    const request = await TrainerRequest.findById(requestId)
+    if (!request) throw new Error('Request not found')
+    if (String(request.trainerId) !== actorId) throw new Error('Not allowed')
+    if (request.status !== 'approved') throw new Error('not approved')
+
+    if (typeof prefs.showWorkouts === 'boolean') {
+      request.showWorkouts = prefs.showWorkouts
+    }
+    if (typeof prefs.showDailyMacros === 'boolean') {
+      request.showDailyMacros = prefs.showDailyMacros
+    }
+    if (typeof prefs.showDiary === 'boolean') {
+      request.showDiary = prefs.showDiary
+    }
+    await request.save()
+    return {
+      _id: String(request._id),
+      ...this.displayPrefs(request),
+    }
+  }
+
   static async approve(requestId: string) {
     try {
       const request = await TrainerRequest.findByIdAndUpdate(
@@ -460,12 +502,15 @@ export class TrainerRequestService {
       },
       { $addFields: { trainee: { $arrayElemAt: ['$trainee', 0] } } },
       {
-        $project: {
-          _id: 1,
-          traineeId: 1,
-          status: 1,
-          trainee: 1,
-        },
+          $project: {
+            _id: 1,
+            traineeId: 1,
+            status: 1,
+            trainee: 1,
+            showWorkouts: 1,
+            showDailyMacros: 1,
+            showDiary: 1,
+          },
       },
     ])
 
@@ -481,6 +526,9 @@ export class TrainerRequestService {
         ...slimPerson(request.trainee),
         requestId: String(request._id),
         status: request.status as RequestStatus,
+        showWorkouts: request.showWorkouts !== false,
+        showDailyMacros: request.showDailyMacros !== false,
+        showDiary: request.showDiary !== false,
       }))
       .filter((row) => {
         if (!regex) return true

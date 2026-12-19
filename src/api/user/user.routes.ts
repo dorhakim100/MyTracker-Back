@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import { UserController } from './user.controller'
 import {
+  requireLogin,
   requireTrainerSearch,
   requireUserAccess,
 } from '../../middleware/user-access.middleware'
@@ -19,6 +20,7 @@ const addTrainee = requireUserAccess([
 
 router.get('/', requireTrainerSearch, UserController.getUsers)
 router.get('/remember/:id', UserController.rememberUser)
+router.get('/public/:id', requireLogin, UserController.getPublicUser)
 router.get('/:id', ownOrTrainee, UserController.getUser)
 router.post('/add-trainee', addTrainee, UserController.addTrainee)
 router.put('/:id/settings', ownOrTrainee, UserController.updateSettings)

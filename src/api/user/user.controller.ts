@@ -37,6 +37,19 @@ export class UserController {
     }
   }
 
+  static async getPublicUser(req: Request, res: Response) {
+    try {
+      const user = await UserService.getPublicProfile(req.params.id)
+      if (!user) {
+        return res.status(404).send({ err: 'User not found' })
+      }
+      res.json(user)
+    } catch (err: any) {
+      logger.error('Failed to get public user', err)
+      res.status(500).send({ err: 'Failed to get public user' })
+    }
+  }
+
   static async getUser(req: Request, res: Response) {
     try {
       const user = await UserService.getById(

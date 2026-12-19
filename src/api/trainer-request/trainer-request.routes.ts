@@ -47,6 +47,7 @@ router.get('/trainee/:traineeId', ownTrainee, TrainerRequestController.getByTrai
 router.get('/:id', eitherParty, TrainerRequestController.getRequest)
 router.post('/', createAsTrainer, TrainerRequestController.createRequest)
 router.put('/:id/update', eitherParty, TrainerRequestController.updateRequest)
+router.put('/:id/display', eitherParty, TrainerRequestController.updateDisplay)
 router.put('/:id/approve', traineeOnly, TrainerRequestController.approveRequest)
 router.put('/:id/reject', traineeOnly, TrainerRequestController.rejectRequest)
 router.delete('/:id', eitherParty, TrainerRequestController.deleteRequest)

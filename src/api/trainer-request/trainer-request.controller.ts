@@ -133,6 +133,31 @@ export class TrainerRequestController {
     }
   }
 
+  static async updateDisplay(req: AuthRequest, res: Response) {
+    try {
+      const actorId = String(req.user?._id || req.user?.id || '')
+      const result = await TrainerRequestService.updateDisplay(
+        req.params.id,
+        actorId,
+        {
+          showWorkouts: req.body?.showWorkouts,
+          showDailyMacros: req.body?.showDailyMacros,
+          showDiary: req.body?.showDiary,
+        }
+      )
+      res.json(result)
+    } catch (err: any) {
+      logger.error('Failed to update display prefs', err)
+      const message = err.message || 'Failed to update display prefs'
+      const statusCode = message.includes('not found')
+        ? 404
+        : message.includes('Not allowed') || message.includes('not approved')
+        ? 400
+        : 500
+      res.status(statusCode).send({ err: message })
+    }
+  }
+
   static async updateRequest(req: AuthRequest, res: Response) {
     try {
       const actorId = String(req.user?._id || req.user?.id || '')

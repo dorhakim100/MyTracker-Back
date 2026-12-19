@@ -144,9 +144,9 @@ export class SessionController {
   }
   static async playEmptyWorkout(req: Request, res: Response) {
     try {
-      const { userId } = req.body
+      const { userId, date } = req.body
 
-      const session = await SessionService.playEmptyWorkout(userId)
+      const session = await SessionService.playEmptyWorkout(userId, date)
 
       res.json(session)
     } catch (err: any) {

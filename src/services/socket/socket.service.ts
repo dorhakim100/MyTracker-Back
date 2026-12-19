@@ -124,6 +124,36 @@ export const setupSocketAPI = (server: HttpServer) => {
       }
     )
 
+    socket.on(
+      'direct-chat:join',
+      async (data: { roomId?: string; otherUserId?: string }) => {
+        try {
+          const { DirectChatService } = await import(
+            '../../api/direct-chat/direct-chat.service'
+          )
+          let roomId = data?.roomId || ''
+          if (!roomId && data?.otherUserId) {
+            const room = await DirectChatService.findRoom(
+              userId,
+              data.otherUserId
+            )
+            roomId = room ? String(room._id) : ''
+          }
+          if (!roomId) return
+          await DirectChatService.getRoomOrThrow(roomId, userId)
+          socket.join(ChatSocketGateway.getDirectRoom(roomId))
+        } catch (err) {
+          logger.error('Failed to join direct chat room', err)
+        }
+      }
+    )
+
+    socket.on('direct-chat:leave', (data: { roomId?: string }) => {
+      const roomId = data?.roomId
+      if (!roomId) return
+      socket.leave(ChatSocketGateway.getDirectRoom(roomId))
+    })
+
     socket.on('chat-send-msg', (data: { room: string; msg: unknown }) => {
       logger.info(
         `New chat msg from socket [${socket.id}] in room [${data.room}]`

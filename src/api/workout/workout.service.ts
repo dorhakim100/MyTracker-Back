@@ -88,6 +88,165 @@ export class WorkoutService {
     return count
   }
 
+  static async search(filterBy: {
+    forUserId: string
+    viewerId: string
+    trainerId?: string
+    txt?: string
+    isPastOnly?: boolean
+    isPublic?: boolean
+    from?: string
+    to?: string
+    limit?: number
+    all?: boolean
+  }) {
+    const txt = String(filterBy.txt || '').trim()
+    const txtMatch = txt
+      ? {
+          $or: [
+            { muscleGroups: { $regex: txt, $options: 'i' } },
+            { 'exercises.name': { $regex: txt, $options: 'i' } },
+          ],
+        }
+      : {}
+
+    const scopedMatch: Record<string, unknown> = {
+      forUserId: filterBy.forUserId,
+      ...NON_EMPTY_WORKOUT_MATCH,
+      ...txtMatch,
+    }
+
+    if (filterBy.isPastOnly) {
+      scopedMatch.isActive = false
+    }
+
+    if (!txt && !filterBy.all && (filterBy.from || filterBy.to)) {
+      const from = filterBy.from ? new Date(filterBy.from) : new Date(0)
+      const to = filterBy.to ? new Date(filterBy.to) : new Date()
+      from.setHours(0, 0, 0, 0)
+      to.setHours(23, 59, 59, 999)
+      scopedMatch.updatedAt = { $gte: from, $lte: to }
+    }
+
+    const scopedPipeline: any[] = [
+      { $match: scopedMatch },
+      { $sort: { isActive: -1, updatedAt: -1 } },
+    ]
+    if (
+      !txt &&
+      !filterBy.all &&
+      filterBy.limit &&
+      filterBy.limit > 0 &&
+      !filterBy.from &&
+      !filterBy.to
+    ) {
+      scopedPipeline.push({ $limit: filterBy.limit })
+    }
+    scopedPipeline.push(...this.getIsNewInstructionsPipeline())
+
+    const scoped = await Workout.aggregate(scopedPipeline)
+    const scopedRows = await this.withOwners(scoped, filterBy.viewerId)
+
+    if (!filterBy.isPublic || filterBy.isPastOnly) {
+      return scopedRows
+    }
+
+    const publicOwners = await User.find({
+      _id: { $ne: filterBy.forUserId },
+      isWorkoutsPublic: { $ne: false },
+    })
+      .select('_id')
+      .lean()
+    const publicOwnerIds = publicOwners
+      .map((owner) => String(owner._id))
+      .filter((id) => id !== filterBy.forUserId && id !== filterBy.viewerId)
+
+    if (filterBy.viewerId !== filterBy.forUserId) {
+      publicOwnerIds.push(filterBy.viewerId)
+    }
+
+    const publicMatch: Record<string, unknown> = {
+      forUserId: { $in: [...new Set(publicOwnerIds)] },
+      isActive: true,
+      ...NON_EMPTY_WORKOUT_MATCH,
+      ...txtMatch,
+    }
+    const publicWorkouts = await Workout.aggregate([
+      { $match: publicMatch },
+      { $sort: { updatedAt: -1 } },
+      ...this.getIsNewInstructionsPipeline(),
+    ])
+    const publicRows = await this.withOwners(publicWorkouts, filterBy.viewerId)
+
+    const trainerId = filterBy.trainerId || ''
+    return [...scopedRows, ...publicRows].sort((a, b) => {
+      const rank = (row: { forUserId?: string }) => {
+        if (row.forUserId === filterBy.forUserId) return 0
+        if (trainerId && row.forUserId === trainerId) return 1
+        if (row.forUserId === filterBy.viewerId) return 1
+        return 2
+      }
+      return rank(a) - rank(b)
+    })
+  }
+
+  static async withOwners(
+    workouts: Array<Record<string, unknown> & { forUserId?: string }>,
+    viewerId: string
+  ) {
+    const ownerIds = [
+      ...new Set(workouts.map((workout) => String(workout.forUserId || ''))),
+    ].filter(Boolean)
+    const owners = await User.find({ _id: { $in: ownerIds } })
+      .select('details.fullname details.imgUrl isWorkoutsPublic')
+      .lean()
+    const ownerById = new Map(
+      owners.map((owner) => [String(owner._id), owner])
+    )
+
+    return workouts.map((workout) => {
+      const owner = ownerById.get(String(workout.forUserId || ''))
+      return {
+        ...workout,
+        isMine: String(workout.forUserId || '') === viewerId,
+        owner: owner
+          ? {
+              _id: String(owner._id),
+              details: {
+                fullname: owner.details?.fullname || '',
+                imgUrl: owner.details?.imgUrl || '',
+              },
+            }
+          : null,
+      }
+    })
+  }
+
+  static async canReadPublic(workoutId: string) {
+    const workout = await Workout.findById(workoutId)
+      .select('forUserId isEmpty')
+      .lean()
+    if (!workout || workout.isEmpty) return false
+    const owner = await User.findById(workout.forUserId)
+      .select('isWorkoutsPublic')
+      .lean()
+    return owner?.isWorkoutsPublic !== false
+  }
+
+  static async listPublicByUser(
+    ownerId: string,
+    filterBy: { from?: string; to?: string; limit?: number; all?: boolean }
+  ) {
+    const owner = await User.findById(ownerId).select('isWorkoutsPublic').lean()
+    if (!owner || owner.isWorkoutsPublic === false) return []
+    return this.query({
+      forUserId: ownerId,
+      from: filterBy.from,
+      to: filterBy.to,
+      limit: filterBy.all ? undefined : filterBy.limit,
+    })
+  }
+
   static async getById(workoutId: string) {
     try {
       const workouts = await Workout.aggregate([
@@ -209,15 +368,10 @@ export class WorkoutService {
             },
           },
           timesPerWeek: {
-            $sum: {
-              $map: {
-                input: {
-                  // $filter: {
-                  //   input: '$instructions',
-                  //   as: 'instruction',
-                  //   cond: { $eq: ['$$instruction.isDone', false] },
-                  // },
-                  $slice: [
+            $let: {
+              vars: {
+                unfinished: {
+                  $arrayElemAt: [
                     {
                       $filter: {
                         input: '$instructions',
@@ -225,11 +379,38 @@ export class WorkoutService {
                         cond: { $eq: ['$$instruction.isDone', false] },
                       },
                     },
-                    1 // take only the first unfinished instruction
+                    0,
                   ],
                 },
-                as: 'instruction',
-                in: '$$instruction.timesPerWeek',
+                latest: {
+                  $reduce: {
+                    input: { $ifNull: ['$instructions', []] },
+                    initialValue: null,
+                    in: {
+                      $cond: [
+                        {
+                          $or: [
+                            { $eq: ['$$value', null] },
+                            {
+                              $gt: [
+                                '$$this.weekNumber',
+                                '$$value.weekNumber',
+                              ],
+                            },
+                          ],
+                        },
+                        '$$this',
+                        '$$value',
+                      ],
+                    },
+                  },
+                },
+              },
+              in: {
+                $ifNull: [
+                  '$$unfinished.timesPerWeek',
+                  { $ifNull: ['$$latest.timesPerWeek', 0] },
+                ],
               },
             },
           },

@@ -52,6 +52,23 @@ export class UserService {
     }
   }
 
+  static async getPublicProfile(userId: string) {
+    const user = await User.findById(userId)
+      .select('email details.fullname details.imgUrl isWorkoutsPublic')
+      .lean()
+    if (!user) return null
+    if (user.isWorkoutsPublic === false) return null
+    return {
+      _id: String(user._id),
+      email: user.email || '',
+      details: {
+        fullname: user.details?.fullname || '',
+        imgUrl: user.details?.imgUrl || '',
+      },
+      isWorkoutsPublic: true,
+    }
+  }
+
   static async getById(userId: string, vendor?: ActivityVendor) {
     try {
       const today = getDateFromISO(new Date().toISOString())

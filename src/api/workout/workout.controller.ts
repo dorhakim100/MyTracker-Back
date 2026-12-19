@@ -39,6 +39,47 @@ export class WorkoutController {
     }
   }
 
+  static async searchWorkouts(
+    req: Request & { user?: { _id?: string; id?: string } },
+    res: Response
+  ) {
+    try {
+      const viewerId = String(req.user?._id || req.user?.id || '')
+      const forUserId = (req.query.forUserId as string) || viewerId
+      const workouts = await WorkoutService.search({
+        forUserId,
+        viewerId,
+        trainerId: (req.query.trainerId as string) || undefined,
+        txt: (req.query.txt as string) || '',
+        isPastOnly: req.query.isPastOnly === 'true',
+        isPublic: req.query.isPublic === 'true',
+        from: req.query.from as string | undefined,
+        to: req.query.to as string | undefined,
+        limit: req.query.limit ? Number(req.query.limit) : 6,
+        all: req.query.all === 'true',
+      })
+      res.json(workouts)
+    } catch (err: any) {
+      logger.error('Failed to search workouts', err)
+      res.status(500).send({ err: 'Failed to search workouts' })
+    }
+  }
+
+  static async getPublicWorkouts(req: Request, res: Response) {
+    try {
+      const workouts = await WorkoutService.listPublicByUser(req.params.userId, {
+        from: req.query.from as string | undefined,
+        to: req.query.to as string | undefined,
+        limit: req.query.limit ? Number(req.query.limit) : 6,
+        all: req.query.all === 'true',
+      })
+      res.json(workouts)
+    } catch (err: any) {
+      logger.error('Failed to get public workouts', err)
+      res.status(500).send({ err: 'Failed to get public workouts' })
+    }
+  }
+
   static async getWorkout(req: Request, res: Response) {
     try {
       const workout = await WorkoutService.getById(req.params.id)

@@ -77,4 +77,69 @@ export class ChatSocketGateway {
       )
     })
   }
+
+  static getDirectRoom(roomId: string): string {
+    return `direct:${roomId}`
+  }
+
+  static emitDirectMessageAdded(roomId: string, message: unknown): void {
+    const io = getSocketIO()
+    if (!io) return
+    io.to(ChatSocketGateway.getDirectRoom(roomId)).emit(
+      'direct-chat:message-added',
+      message
+    )
+  }
+
+  static emitDirectMessageUpdated(roomId: string, message: unknown): void {
+    const io = getSocketIO()
+    if (!io) return
+    io.to(ChatSocketGateway.getDirectRoom(roomId)).emit(
+      'direct-chat:message-updated',
+      message
+    )
+  }
+
+  static emitDirectMessageRemoved(roomId: string, messageId: string): void {
+    const io = getSocketIO()
+    if (!io) return
+    io.to(ChatSocketGateway.getDirectRoom(roomId)).emit(
+      'direct-chat:message-removed',
+      { messageId, roomId }
+    )
+  }
+
+  static emitDirectUnread(
+    userIds: string[],
+    payload: { roomId: string; otherUserId: string; related: boolean }
+  ): void {
+    const io = getSocketIO()
+    if (!io) return
+    const unique = [...new Set(userIds.filter(Boolean))]
+    unique.forEach((userId) => {
+      io.to(HealthSocketGateway.getUserRoom(userId)).emit(
+        'direct-chat:unread',
+        payload
+      )
+    })
+  }
+
+  static emitDirectInbox(
+    userId: string,
+    payload: {
+      roomId: string
+      otherUser: unknown
+      lastMessageAt: string
+      lastMessageText: string
+      related: boolean
+      incrementUnread: boolean
+    }
+  ): void {
+    const io = getSocketIO()
+    if (!io || !userId) return
+    io.to(HealthSocketGateway.getUserRoom(userId)).emit(
+      'direct-chat:inbox',
+      payload
+    )
+  }
 }

@@ -32,6 +32,7 @@ import { aiLogRoutes } from './api/ai-log/ai-log.routes'
 import { googleHealthRoutes } from './api/health/google-health.routes'
 import { activityRoutes } from './api/health/activity.routes'
 import { messageRoutes } from './api/message/message.routes'
+import { directChatRoutes } from './api/direct-chat/direct-chat.routes'
 
 import { setupSocketAPI } from './services/socket/socket.service'
 import { setupAsyncLocalStorage } from './middleware/setupAls.middleware'
@@ -138,6 +139,7 @@ app.use('/api/ai-log', aiLogRoutes)
 app.use('/api/health/google', googleHealthRoutes)
 app.use('/api/health/activity', activityRoutes)
 app.use('/api/message', messageRoutes)
+app.use('/api/direct-chat', directChatRoutes)
 
 app.use('/api/translate', translateRoutes)
 

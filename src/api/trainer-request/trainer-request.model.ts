@@ -4,6 +4,9 @@ export interface ITrainerRequest extends mongoose.Document {
   trainerId: string
   traineeId: string
   status: 'pending' | 'approved' | 'rejected'
+  showWorkouts?: boolean
+  showDailyMacros?: boolean
+  showDiary?: boolean
 }
 
 const trainerRequestSchema = new mongoose.Schema(
@@ -24,6 +27,21 @@ const trainerRequestSchema = new mongoose.Schema(
       default: 'pending',
       required: true,
       index: true,
+    },
+    showWorkouts: {
+      type: Boolean,
+      required: false,
+      default: true,
+    },
+    showDailyMacros: {
+      type: Boolean,
+      required: false,
+      default: true,
+    },
+    showDiary: {
+      type: Boolean,
+      required: false,
+      default: true,
     },
   },
   {

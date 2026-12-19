@@ -344,18 +344,22 @@ export class SessionService {
       throw err
     }
   }
-  static async playEmptyWorkout(userId: string): Promise<ISession | null> {
+  static async playEmptyWorkout(
+    userId: string,
+    date?: string
+  ): Promise<ISession | null> {
     try {
       let session
+      const sessionDate = date || getDateFromISO(new Date().toISOString())
       const sessionQuery = await this.query({
         userId,
-        date: getDateFromISO(new Date().toISOString()),
+        date: sessionDate,
       })
 
       if (!sessionQuery[0]) {
         session = await this.add({
           userId,
-          date: getDateFromISO(new Date().toISOString()),
+          date: sessionDate,
         })
       } else session = sessionQuery[0]
 
