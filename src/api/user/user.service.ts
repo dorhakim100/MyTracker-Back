@@ -109,6 +109,8 @@ export class UserService {
                   _id: 1,
                   date: 1,
                   calories: 1,
+                  goalCalories: 1,
+                  dayGoal: 1,
                   logs: {
                     $filter: {
                       input: {
