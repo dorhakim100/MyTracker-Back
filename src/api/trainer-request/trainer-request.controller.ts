@@ -1,9 +1,12 @@
-import { Request, Response } from 'express'
+import { Response } from 'express'
 import { TrainerRequestService } from './trainer-request.service'
 import { logger } from '../../services/logger.service'
+import type { AuthRequest } from '../../middleware/auth.middleware'
+import { isTrainerAccount } from '../../services/user-access.service'
+import { HealthSocketGateway } from '../../services/socket/health-socket.gateway'
 
 export class TrainerRequestController {
-  static async getRequests(req: Request, res: Response) {
+  static async getRequests(req: AuthRequest, res: Response) {
     try {
       const requests = await TrainerRequestService.query(req.query)
       res.json(requests)
@@ -13,7 +16,7 @@ export class TrainerRequestController {
     }
   }
 
-  static async getRequest(req: Request, res: Response) {
+  static async getRequest(req: AuthRequest, res: Response) {
     try {
       const request = await TrainerRequestService.getById(req.params.id)
       if (!request) {
@@ -26,7 +29,29 @@ export class TrainerRequestController {
     }
   }
 
-  static async getByTrainer(req: Request, res: Response) {
+  static async listForTrainer(req: AuthRequest, res: Response) {
+    try {
+      const actorId = String(req.user?._id || req.user?.id || '')
+      if (!(await isTrainerAccount(actorId))) {
+        return res.status(403).send({ err: 'Not allowed' })
+      }
+      const page = await TrainerRequestService.listForTrainer(
+        req.params.trainerId,
+        {
+          txt: String(req.query.txt || ''),
+          status: String(req.query.status || 'all'),
+          skip: String(req.query.skip || '0'),
+          limit: String(req.query.limit || '15'),
+        }
+      )
+      res.json(page)
+    } catch (err: any) {
+      logger.error('Failed to list trainer people', err)
+      res.status(500).send({ err: 'Failed to list trainer people' })
+    }
+  }
+
+  static async getByTrainer(req: AuthRequest, res: Response) {
     try {
       const trainerId = req.params.trainerId
       const requests = await TrainerRequestService.getByTrainerId(trainerId)
@@ -37,7 +62,7 @@ export class TrainerRequestController {
     }
   }
 
-  static async getByTrainee(req: Request, res: Response) {
+  static async getByTrainee(req: AuthRequest, res: Response) {
     try {
       const traineeId = req.params.traineeId
       const requests = await TrainerRequestService.getByTraineeId(traineeId)
@@ -48,7 +73,7 @@ export class TrainerRequestController {
     }
   }
 
-  static async getPendingByTrainer(req: Request, res: Response) {
+  static async getPendingByTrainer(req: AuthRequest, res: Response) {
     try {
       const trainerId = req.params.trainerId
       const requests = await TrainerRequestService.getPendingByTrainerId(
@@ -63,7 +88,7 @@ export class TrainerRequestController {
     }
   }
 
-  static async getPendingByTrainee(req: Request, res: Response) {
+  static async getPendingByTrainee(req: AuthRequest, res: Response) {
     try {
       const traineeId = req.params.traineeId
       const requests = await TrainerRequestService.getPendingByTraineeId(
@@ -78,7 +103,7 @@ export class TrainerRequestController {
     }
   }
 
-  static async createRequest(req: Request, res: Response) {
+  static async createRequest(req: AuthRequest, res: Response) {
     try {
       const requestData = req.body
 
@@ -88,6 +113,10 @@ export class TrainerRequestController {
       }
 
       const newRequest = await TrainerRequestService.create(request)
+      HealthSocketGateway.emitToUser(
+        String(newRequest.traineeId),
+        'trainer-request:pending'
+      )
       res.status(201).json(newRequest)
     } catch (err: any) {
       logger.error('Failed to create trainer request', err)
@@ -104,7 +133,46 @@ export class TrainerRequestController {
     }
   }
 
-  static async approveRequest(req: Request, res: Response) {
+  static async updateRequest(req: AuthRequest, res: Response) {
+    try {
+      const actorId = String(req.user?._id || req.user?.id || '')
+      const action = req.body?.action
+      if (action !== 'cancel' && action !== 'rerequest' && action !== 'end') {
+        return res.status(400).send({ err: 'Unknown action' })
+      }
+      const existing = await TrainerRequestService.getById(req.params.id)
+      const result = await TrainerRequestService.updateByAction(
+        req.params.id,
+        actorId,
+        action
+      )
+      if (
+        existing &&
+        (action === 'cancel' || action === 'rerequest')
+      ) {
+        HealthSocketGateway.emitToUser(
+          String(existing.traineeId),
+          'trainer-request:pending'
+        )
+      }
+      res.json(result)
+    } catch (err: any) {
+      logger.error('Failed to update trainer request', err)
+      const message = err.message || 'Failed to update trainer request'
+      const statusCode = message.includes('not found')
+        ? 404
+        : message.includes('Not allowed') ||
+          message.includes('not pending') ||
+          message.includes('not rejected') ||
+          message.includes('not approved') ||
+          message.includes('Unknown')
+        ? 400
+        : 500
+      res.status(statusCode).send({ err: message })
+    }
+  }
+
+  static async approveRequest(req: AuthRequest, res: Response) {
     try {
       const requestId = req.params.id
       const approvedRequest = await TrainerRequestService.approve(requestId)
@@ -118,7 +186,7 @@ export class TrainerRequestController {
     }
   }
 
-  static async rejectRequest(req: Request, res: Response) {
+  static async rejectRequest(req: AuthRequest, res: Response) {
     try {
       const requestId = req.params.id
       const rejectedRequest = await TrainerRequestService.reject(requestId)
@@ -132,7 +200,7 @@ export class TrainerRequestController {
     }
   }
 
-  static async deleteRequest(req: Request, res: Response) {
+  static async deleteRequest(req: AuthRequest, res: Response) {
     try {
       const requestId = req.params.id
       await TrainerRequestService.remove(requestId)

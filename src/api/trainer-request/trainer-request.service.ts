@@ -2,7 +2,38 @@ import { TrainerRequest, ITrainerRequest } from './trainer-request.model'
 import { logger } from '../../services/logger.service'
 import mongoose from 'mongoose'
 import { UserService } from '../user/user.service'
+import { User } from '../user/user.model'
 import { Weight } from '../weight/weight.model'
+
+const LIST_PAGE = 15
+const REQUEST_STATUSES = ['pending', 'approved', 'rejected'] as const
+type RequestStatus = (typeof REQUEST_STATUSES)[number]
+type ListStatus = 'all' | RequestStatus
+type RequestAction = 'cancel' | 'rerequest' | 'end'
+
+function escapeRegex(value: string) {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+function asObjectId(id: string) {
+  if (!mongoose.isValidObjectId(id)) return null
+  return new mongoose.Types.ObjectId(id)
+}
+
+function slimPerson(user: {
+  _id: unknown
+  email?: string
+  details?: { fullname?: string; imgUrl?: string }
+}) {
+  return {
+    _id: String(user._id),
+    email: user.email || '',
+    details: {
+      fullname: user.details?.fullname || '',
+      imgUrl: user.details?.imgUrl || '',
+    },
+  }
+}
 
 export class TrainerRequestService {
   static async query(filterBy: any = {}) {
@@ -375,6 +406,190 @@ export class TrainerRequestService {
       logger.error(`Failed to remove trainer request ${requestId}`, err)
       throw err
     }
+  }
+
+  static async listForTrainer(
+    trainerId: string,
+    filterBy: { txt?: string; status?: string; skip?: string; limit?: string }
+  ) {
+    const txt = String(filterBy.txt || '').trim()
+    const status: ListStatus = REQUEST_STATUSES.includes(
+      filterBy.status as RequestStatus
+    )
+      ? (filterBy.status as RequestStatus)
+      : 'all'
+    const skip = Math.max(0, Number(filterBy.skip) || 0)
+    const limit = Math.max(1, Number(filterBy.limit) || LIST_PAGE)
+    const regex = txt ? new RegExp(escapeRegex(txt), 'i') : null
+
+    const requestMatch: { trainerId: string; status?: RequestStatus } = {
+      trainerId,
+    }
+    if (status !== 'all') requestMatch.status = status
+
+    const requests = await TrainerRequest.aggregate([
+      { $match: requestMatch },
+      {
+        $addFields: {
+          traineeObjectId: {
+            $convert: {
+              input: '$traineeId',
+              to: 'objectId',
+              onError: null,
+              onNull: null,
+            },
+          },
+        },
+      },
+      {
+        $lookup: {
+          from: 'users',
+          let: { traineeId: '$traineeObjectId' },
+          pipeline: [
+            { $match: { $expr: { $eq: ['$_id', '$$traineeId'] } } },
+            {
+              $project: {
+                email: 1,
+                'details.fullname': 1,
+                'details.imgUrl': 1,
+              },
+            },
+          ],
+          as: 'trainee',
+        },
+      },
+      { $addFields: { trainee: { $arrayElemAt: ['$trainee', 0] } } },
+      {
+        $project: {
+          _id: 1,
+          traineeId: 1,
+          status: 1,
+          trainee: 1,
+        },
+      },
+    ])
+
+    const statusOrder: Record<RequestStatus, number> = {
+      approved: 0,
+      pending: 1,
+      rejected: 2,
+    }
+
+    const requestRows = requests
+      .filter((request) => request.trainee)
+      .map((request) => ({
+        ...slimPerson(request.trainee),
+        requestId: String(request._id),
+        status: request.status as RequestStatus,
+      }))
+      .filter((row) => {
+        if (!regex) return true
+        return (
+          regex.test(row.details.fullname) || regex.test(row.email)
+        )
+      })
+      .sort((a, b) => {
+        const byStatus = statusOrder[a.status] - statusOrder[b.status]
+        if (byStatus !== 0) return byStatus
+        return a.details.fullname.localeCompare(b.details.fullname)
+      })
+
+    const includeFree = Boolean(txt) && status === 'all'
+    if (!includeFree) {
+      return {
+        items: requestRows.slice(skip, skip + limit),
+        hasMore: requestRows.length > skip + limit,
+      }
+    }
+
+    const requestPage = requestRows.slice(skip, skip + limit)
+    const freeSkip = Math.max(0, skip - requestRows.length)
+    const freeNeed =
+      requestPage.length === limit ? 0 : limit - requestPage.length
+    const excluded = requests
+      .map((request) =>
+        asObjectId(String(request.trainee?._id || request.traineeId || ''))
+      )
+      .filter((id): id is mongoose.Types.ObjectId => Boolean(id))
+    const trainerObjectId = asObjectId(trainerId)
+    if (trainerObjectId) excluded.push(trainerObjectId)
+
+    const freeQuery = {
+      _id: { $nin: excluded },
+      $and: [
+        {
+          $or: [
+            { trainersIds: { $exists: false } },
+            { trainersIds: { $size: 0 } },
+            { trainersIds: null },
+          ],
+        },
+        {
+          $or: [{ 'details.fullname': regex }, { email: regex }],
+        },
+      ],
+    }
+
+    if (freeNeed === 0) {
+      const extra = await User.countDocuments(freeQuery)
+      return {
+        items: requestPage,
+        hasMore: requestRows.length > skip + limit || extra > 0,
+      }
+    }
+
+    const freeUsers = await User.find(freeQuery)
+      .select('email details.fullname details.imgUrl')
+      .sort({ 'details.fullname': 1 })
+      .skip(freeSkip)
+      .limit(freeNeed + 1)
+      .lean()
+
+    const freeRows = freeUsers.slice(0, freeNeed).map((user) => slimPerson(user))
+
+    return {
+      items: [...requestPage, ...freeRows],
+      hasMore: freeUsers.length > freeNeed,
+    }
+  }
+
+  static async updateByAction(
+    requestId: string,
+    actorId: string,
+    action: RequestAction
+  ) {
+    const request = await TrainerRequest.findById(requestId)
+    if (!request) throw new Error('Request not found')
+
+    const isTrainer = request.trainerId === actorId
+    const isTrainee = request.traineeId === actorId
+    if (!isTrainer && !isTrainee) throw new Error('Not allowed')
+
+    if (action === 'cancel') {
+      if (!isTrainer) throw new Error('Not allowed')
+      if (request.status !== 'pending') throw new Error('Request is not pending')
+      await TrainerRequest.findByIdAndDelete(requestId)
+      return { removed: true }
+    }
+
+    if (action === 'rerequest') {
+      if (!isTrainer) throw new Error('Not allowed')
+      if (request.status !== 'rejected') {
+        throw new Error('Request is not rejected')
+      }
+      request.status = 'pending'
+      await request.save()
+      return request
+    }
+
+    if (action === 'end') {
+      if (request.status !== 'approved') throw new Error('Request is not approved')
+      await UserService.removeTrainerId(request.traineeId, request.trainerId)
+      await TrainerRequest.findByIdAndDelete(requestId)
+      return { removed: true }
+    }
+
+    throw new Error('Unknown action')
   }
 
   static async getByTrainerAndTrainee(trainerId: string, traineeId: string) {

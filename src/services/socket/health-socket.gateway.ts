@@ -15,4 +15,10 @@ export class HealthSocketGateway {
 
     io.to(HealthSocketGateway.getUserRoom(userId)).emit('health:update', snapshot)
   }
+
+  static emitToUser(userId: string, event: string): void {
+    const io = getSocketIO()
+    if (!io || !userId) return
+    io.to(HealthSocketGateway.getUserRoom(userId)).emit(event)
+  }
 }
