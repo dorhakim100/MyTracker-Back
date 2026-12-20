@@ -364,6 +364,10 @@ export class UserService {
         ...user,
         isRpeRir: user.isRpeRir !== false,
         isWorkoutsPublic: user.isWorkoutsPublic !== false,
+        weightUnit: user.weightUnit === 'lbs' ? 'lbs' : 'kg',
+        heightUnit: user.heightUnit === 'ft' ? 'ft' : 'cm',
+        foodUnit: user.foodUnit === 'oz' ? 'oz' : 'g',
+        distanceUnit: user.distanceUnit === 'mi' ? 'mi' : 'km',
         details: normalizeUserDetails(user.details as UserDetailsFields),
         activeWorkoutsCount,
         streaks: {
@@ -422,6 +426,34 @@ export class UserService {
       ) {
         throw new Error('isWorkoutsPublic must be a boolean')
       }
+      if (
+        'weightUnit' in sanitized &&
+        sanitized.weightUnit !== 'kg' &&
+        sanitized.weightUnit !== 'lbs'
+      ) {
+        throw new Error('weightUnit must be a valid unit')
+      }
+      if (
+        'heightUnit' in sanitized &&
+        sanitized.heightUnit !== 'cm' &&
+        sanitized.heightUnit !== 'ft'
+      ) {
+        throw new Error('heightUnit must be a valid unit')
+      }
+      if (
+        'foodUnit' in sanitized &&
+        sanitized.foodUnit !== 'g' &&
+        sanitized.foodUnit !== 'oz'
+      ) {
+        throw new Error('foodUnit must be a valid unit')
+      }
+      if (
+        'distanceUnit' in sanitized &&
+        sanitized.distanceUnit !== 'km' &&
+        sanitized.distanceUnit !== 'mi'
+      ) {
+        throw new Error('distanceUnit must be a valid unit')
+      }
 
       if (sanitized.details) {
         const existingUser = await User.findById(userId).select('details')
@@ -451,17 +483,36 @@ export class UserService {
     body: Record<string, unknown> | null
   ) {
     try {
-      const fields = ['isFixedMenu', 'isRpeRir', 'isWorkoutsPublic'] as const
+      const boolFields = ['isFixedMenu', 'isRpeRir', 'isWorkoutsPublic'] as const
+      const unitFields = {
+        weightUnit: ['kg', 'lbs'],
+        heightUnit: ['cm', 'ft'],
+        foodUnit: ['g', 'oz'],
+        distanceUnit: ['km', 'mi'],
+      } as const
       if (!body || typeof body !== 'object' || Array.isArray(body)) {
         throw new Error('No settings to update')
       }
 
-      const update: Partial<Record<(typeof fields)[number], boolean>> = {}
-      for (const field of fields) {
+      const update: Record<string, boolean | string> = {}
+      for (const field of boolFields) {
         if (!(field in body)) continue
         const value = body[field]
         if (typeof value !== 'boolean') {
           throw new Error(`${field} must be a boolean`)
+        }
+        update[field] = value
+      }
+      for (const field of Object.keys(unitFields) as Array<
+        keyof typeof unitFields
+      >) {
+        if (!(field in body)) continue
+        const value = body[field]
+        if (
+          typeof value !== 'string' ||
+          !unitFields[field].includes(value as never)
+        ) {
+          throw new Error(`${field} must be a valid unit`)
         }
         update[field] = value
       }

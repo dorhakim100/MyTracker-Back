@@ -27,6 +27,10 @@ export interface IUser extends mongoose.Document {
   activeWorkoutsCount?: number
   isRpeRir?: boolean
   isWorkoutsPublic?: boolean
+  weightUnit?: 'kg' | 'lbs'
+  heightUnit?: 'cm' | 'ft'
+  foodUnit?: 'g' | 'oz'
+  distanceUnit?: 'km' | 'mi'
 }
 
 interface UserDetails {
@@ -138,6 +142,26 @@ const userSchema = new mongoose.Schema(
     },
     isWorkoutsPublic: {
       type: Boolean,
+    },
+    weightUnit: {
+      type: String,
+      enum: ['kg', 'lbs'],
+      default: 'kg',
+    },
+    heightUnit: {
+      type: String,
+      enum: ['cm', 'ft'],
+      default: 'cm',
+    },
+    foodUnit: {
+      type: String,
+      enum: ['g', 'oz'],
+      default: 'g',
+    },
+    distanceUnit: {
+      type: String,
+      enum: ['km', 'mi'],
+      default: 'km',
     },
   },
   {
