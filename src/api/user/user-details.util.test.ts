@@ -71,4 +71,28 @@ assert(
   'partial update without goal should preserve existing goal'
 )
 
+const withIcon = applyDailyStepsGoalUpdate(baseDetails, { avatarIcon: 'run' })
+assert(
+  withIcon.avatarIcon === 'run' && withIcon.fullname === 'Test User',
+  'update should store the selected avatar icon'
+)
+
+const clearedIcon = applyDailyStepsGoalUpdate(
+  { ...baseDetails, avatarIcon: 'run' },
+  { avatarIcon: '' }
+)
+assert(
+  clearedIcon.avatarIcon === '',
+  'empty avatarIcon should clear the stored icon'
+)
+
+const keptIcon = applyDailyStepsGoalUpdate(
+  { ...baseDetails, avatarIcon: 'yoga' },
+  { fullname: 'Updated Name' }
+)
+assert(
+  keptIcon.avatarIcon === 'yoga',
+  'partial update without avatarIcon should preserve the existing icon'
+)
+
 console.log('user-details.util tests passed')

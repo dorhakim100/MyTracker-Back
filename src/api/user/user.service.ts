@@ -54,7 +54,9 @@ export class UserService {
 
   static async getPublicProfile(userId: string) {
     const user = await User.findById(userId)
-      .select('email details.fullname details.imgUrl isWorkoutsPublic')
+      .select(
+        'email details.fullname details.imgUrl details.avatarIcon details.gender isWorkoutsPublic'
+      )
       .lean()
     if (!user) return null
     if (user.isWorkoutsPublic === false) return null
@@ -64,6 +66,8 @@ export class UserService {
       details: {
         fullname: user.details?.fullname || '',
         imgUrl: user.details?.imgUrl || '',
+        avatarIcon: user.details?.avatarIcon || '',
+        gender: user.details?.gender || 'male',
       },
       isWorkoutsPublic: true,
     }
@@ -550,6 +554,7 @@ export class UserService {
       fullname: fullname || '',
       imgUrl:
         'https://cdn.pixabay.com/photo/2020/07/01/12/58/icon-5359553_1280.png',
+      avatarIcon: '',
       birthdate: 946684800000,
       height: 170,
       gender: 'male',

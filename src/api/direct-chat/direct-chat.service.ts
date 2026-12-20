@@ -32,7 +32,12 @@ function escapeRegex(value: string) {
 function slimPerson(user: {
   _id: unknown
   email?: string
-  details?: { fullname?: string; imgUrl?: string }
+  details?: {
+    fullname?: string
+    imgUrl?: string
+    avatarIcon?: string
+    gender?: string
+  }
 }) {
   return {
     _id: String(user._id),
@@ -40,6 +45,8 @@ function slimPerson(user: {
     details: {
       fullname: user.details?.fullname || '',
       imgUrl: user.details?.imgUrl || '',
+      avatarIcon: user.details?.avatarIcon || '',
+      gender: user.details?.gender || 'male',
     },
   }
 }
@@ -71,6 +78,8 @@ const SENDER_LOOKUP = [
           $project: {
             'details.fullname': 1,
             'details.imgUrl': 1,
+            'details.avatarIcon': 1,
+            'details.gender': 1,
           },
         },
       ],
@@ -151,7 +160,9 @@ export class DirectChatService {
 
   static async getPerson(userId: string) {
     const user = await User.findById(userId)
-      .select('email details.fullname details.imgUrl')
+      .select(
+        'email details.fullname details.imgUrl details.avatarIcon details.gender'
+      )
       .lean()
     if (!user) throw new NotFoundError('User not found')
     return slimPerson(user)
@@ -280,7 +291,9 @@ export class DirectChatService {
     for (const room of rooms) {
       const otherId = this.otherUserId(room, userId)
       const other = await User.findById(otherId)
-        .select('email details.fullname details.imgUrl')
+        .select(
+        'email details.fullname details.imgUrl details.avatarIcon details.gender'
+      )
         .lean()
       if (!other) continue
 
@@ -358,7 +371,9 @@ export class DirectChatService {
     }
 
     const users = await User.find(query)
-      .select('email details.fullname details.imgUrl')
+      .select(
+        'email details.fullname details.imgUrl details.avatarIcon details.gender'
+      )
       .limit(40)
       .lean()
 

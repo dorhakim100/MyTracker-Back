@@ -23,7 +23,12 @@ function asObjectId(id: string) {
 function slimPerson(user: {
   _id: unknown
   email?: string
-  details?: { fullname?: string; imgUrl?: string }
+  details?: {
+    fullname?: string
+    imgUrl?: string
+    avatarIcon?: string
+    gender?: string
+  }
 }) {
   return {
     _id: String(user._id),
@@ -31,6 +36,8 @@ function slimPerson(user: {
     details: {
       fullname: user.details?.fullname || '',
       imgUrl: user.details?.imgUrl || '',
+      avatarIcon: user.details?.avatarIcon || '',
+      gender: user.details?.gender || 'male',
     },
   }
 }
@@ -494,6 +501,8 @@ export class TrainerRequestService {
                 email: 1,
                 'details.fullname': 1,
                 'details.imgUrl': 1,
+                'details.avatarIcon': 1,
+                'details.gender': 1,
               },
             },
           ],
@@ -587,7 +596,9 @@ export class TrainerRequestService {
     }
 
     const freeUsers = await User.find(freeQuery)
-      .select('email details.fullname details.imgUrl')
+      .select(
+        'email details.fullname details.imgUrl details.avatarIcon details.gender'
+      )
       .sort({ 'details.fullname': 1 })
       .skip(freeSkip)
       .limit(freeNeed + 1)

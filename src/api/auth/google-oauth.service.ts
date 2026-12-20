@@ -340,6 +340,7 @@ export class GoogleOAuthService {
             imgUrl:
               profile.picture ||
               'https://cdn.pixabay.com/photo/2020/07/01/12/58/icon-5359553_1280.png',
+            avatarIcon: '',
             birthdate: 946684800000,
             height: 170,
             gender: 'male',

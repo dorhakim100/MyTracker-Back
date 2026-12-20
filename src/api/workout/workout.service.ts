@@ -198,7 +198,9 @@ export class WorkoutService {
       ...new Set(workouts.map((workout) => String(workout.forUserId || ''))),
     ].filter(Boolean)
     const owners = await User.find({ _id: { $in: ownerIds } })
-      .select('details.fullname details.imgUrl isWorkoutsPublic')
+      .select(
+        'details.fullname details.imgUrl details.avatarIcon details.gender isWorkoutsPublic'
+      )
       .lean()
     const ownerById = new Map(
       owners.map((owner) => [String(owner._id), owner])
@@ -215,6 +217,8 @@ export class WorkoutService {
               details: {
                 fullname: owner.details?.fullname || '',
                 imgUrl: owner.details?.imgUrl || '',
+                avatarIcon: owner.details?.avatarIcon || '',
+                gender: owner.details?.gender || 'male',
               },
             }
           : null,
