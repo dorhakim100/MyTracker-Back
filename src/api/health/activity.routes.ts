@@ -13,6 +13,7 @@ const writeOwnActivity = requireUserAccess([
 ])
 
 router.get('/', readOwnActivity, ActivityController.getPage)
+router.get('/goal-dates', readOwnActivity, ActivityController.getGoalDates)
 router.post('/days', writeOwnActivity, ActivityController.saveDays)
 router.post('/google', writeOwnActivity, ActivityController.saveGoogle)
 router.post('/backfill', writeOwnActivity, ActivityController.backfill)

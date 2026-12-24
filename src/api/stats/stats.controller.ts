@@ -4,6 +4,7 @@ import { logger } from '../../services/logger.service'
 import { StatsService } from './stats.service'
 import { buildWeekSummary } from './stats.week'
 import { buildDistribution } from './stats.distribution'
+import { isMonthKey, sessionDatesForMonth } from './stats.session-dates'
 import { DistributionTimeframe, WeekMode } from '../../utils/israel-date.util'
 
 function userIdFrom(req: AuthRequest) {
@@ -52,6 +53,22 @@ export class StatsController {
     } catch (err: any) {
       logger.error('StatsController.getWeek failed', err)
       res.status(500).send({ err: 'Failed to get week summary' })
+    }
+  }
+
+  static async getSessionDates(req: AuthRequest, res: Response) {
+    try {
+      const forUserId = String(req.query.forUserId || '')
+      const month = String(req.query.month || '')
+      if (!forUserId || !isMonthKey(month)) {
+        res.status(400).send({ err: 'Invalid session dates' })
+        return
+      }
+      const dates = await sessionDatesForMonth(forUserId, month)
+      res.json(dates)
+    } catch (err: any) {
+      logger.error('StatsController.getSessionDates failed', err)
+      res.status(500).send({ err: 'Failed to get session dates' })
     }
   }
 

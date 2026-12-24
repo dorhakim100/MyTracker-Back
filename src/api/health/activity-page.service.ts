@@ -5,6 +5,7 @@ import { ActivityDayService } from './activity-day.service'
 import {
   addDays,
   clampDateKey,
+  datesInMonth,
   daysFrom,
   monthOf,
   todayKey,
@@ -55,6 +56,7 @@ export type StreakStat = {
 export const ActivityPageService = {
   getPage,
   getLiveStreaks,
+  goalDatesForMonth,
 }
 
 async function getLiveStreaks(userId: string, vendor: ActivityVendor) {
@@ -82,6 +84,28 @@ function liveStreak(
   return {
     count: countStreak(history, metric, vendor, goal, today, today),
     countsToday: isHit(todayValue, goal),
+  }
+}
+
+async function goalDatesForMonth(
+  userId: string,
+  metric: ActivityMetric,
+  vendor: ActivityVendor,
+  month: string
+) {
+  const today = todayKey()
+  const dates = datesInMonth(month).filter((date) => date <= today)
+  if (!dates.length) return { dates: [] }
+
+  const [goal, history] = await Promise.all([
+    readGoal(userId, metric),
+    ActivityDayService.findInRange(userId, dates[0], dates[dates.length - 1]),
+  ])
+
+  return {
+    dates: dates.filter((date) =>
+      isHit(mergeValue(rowsFor(history, date), metric, vendor), goal)
+    ),
   }
 }
 

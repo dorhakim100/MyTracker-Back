@@ -14,6 +14,7 @@ router.post('/session/:sessionId/frame/open', ownSession, StatsController.openFr
 router.post('/session/:sessionId/finish', ownSession, StatsController.finish)
 router.get('/session/:sessionId', ownSession, StatsController.getRecap)
 router.get('/week', ownWeekUser, StatsController.getWeek)
+router.get('/session-dates', ownWeekUser, StatsController.getSessionDates)
 router.get('/distribution', ownWeekUser, StatsController.getDistribution)
 
 export const statsRoutes = router

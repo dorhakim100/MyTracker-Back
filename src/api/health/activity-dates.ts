@@ -36,6 +36,20 @@ export function clampDateKey(end: string | undefined, today: string): string {
   return end
 }
 
+export function isMonthKey(value: string) {
+  return /^\d{4}-(0[1-9]|1[0-2])$/.test(value)
+}
+
+export function datesInMonth(month: string) {
+  const start = `${month}-01`
+  const [year, monthNumber] = month.split('-').map(Number)
+  const nextStart =
+    monthNumber === 12
+      ? `${year + 1}-01-01`
+      : `${year}-${String(monthNumber + 1).padStart(2, '0')}-01`
+  return daysFrom(start, addDays(nextStart, -1))
+}
+
 export function yearOf(key: string): number {
   return Number(key.slice(0, 4))
 }

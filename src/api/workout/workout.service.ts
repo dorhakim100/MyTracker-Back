@@ -181,10 +181,10 @@ export class WorkoutService {
     const trainerId = filterBy.trainerId || ''
     return [...scopedRows, ...publicRows].sort((a, b) => {
       const rank = (row: { forUserId?: string }) => {
-        if (row.forUserId === filterBy.forUserId) return 0
+        if (row.forUserId === filterBy.forUserId) return 2
         if (trainerId && row.forUserId === trainerId) return 1
         if (row.forUserId === filterBy.viewerId) return 1
-        return 2
+        return 0
       }
       return rank(a) - rank(b)
     })

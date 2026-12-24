@@ -2,6 +2,7 @@ import { Request, Response } from 'express'
 import { DayGoal } from './day.model'
 import { DayService } from './day.service'
 import { IntakePageService } from './intake-page.service'
+import { isMonthKey } from '../health/activity-dates'
 
 export class DayController {
   static async intake(req: Request, res: Response) {
@@ -18,6 +19,22 @@ export class DayController {
       return res.json(page)
     } catch {
       return res.status(500).send({ err: 'Failed to get intake' })
+    }
+  }
+
+  static async intakeDates(req: Request, res: Response) {
+    const { userId, month } = req.query as {
+      userId?: string
+      month?: string
+    }
+    try {
+      if (!userId || !month || !isMonthKey(month)) {
+        return res.status(400).send({ err: 'Invalid intake dates request' })
+      }
+      const dates = await IntakePageService.goalDatesForMonth(userId, month)
+      return res.json(dates)
+    } catch {
+      return res.status(500).send({ err: 'Failed to get intake dates' })
     }
   }
 

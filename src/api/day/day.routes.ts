@@ -21,6 +21,7 @@ const ownDay = requireDocAccess(Day, 'userId')
 
 router.get('/', queryUser, DayController.get)
 router.get('/intake', queryUser, DayController.intake)
+router.get('/intake-dates', queryUser, DayController.intakeDates)
 router.get('/lookup', queryUser, DayController.lookup)
 router.post('/', bodyUser, DayController.upsert)
 router.post('/goal', bodyUser, DayController.saveDayGoal)

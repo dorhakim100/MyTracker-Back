@@ -3,6 +3,7 @@ import { Day } from './day.model'
 import {
   addDays,
   clampDateKey,
+  datesInMonth,
   daysFrom,
   monthOf,
   todayKey,
@@ -79,6 +80,7 @@ const FRAMES: IntakeFrame[] = ['week', 'month', 'quarter', 'year']
 export const IntakePageService = {
   getPage,
   getLiveStreak,
+  goalDatesForMonth,
   isFrame,
 }
 
@@ -104,6 +106,27 @@ async function getLiveStreak(userId: string) {
 
 function isFrame(frame: string): frame is IntakeFrame {
   return FRAMES.includes(frame as IntakeFrame)
+}
+
+async function goalDatesForMonth(userId: string, month: string) {
+  const today = todayKey()
+  const dates = datesInMonth(month).filter((date) => date <= today)
+  if (!dates.length) return { dates: [] }
+
+  const [foodDays, goals] = await Promise.all([
+    Day.find({ userId, date: { $lte: today } })
+      .select('date calories logs goalCalories dayGoal')
+      .lean(),
+    GoalModel.find({ userId })
+      .select('dailyCalories target startDate endDate endedAt isSelected')
+      .lean(),
+  ])
+  const foodByDate = new Map(foodDays.map((day) => [day.date, day]))
+  const spans = goals.flatMap(toSpan)
+
+  return {
+    dates: dates.filter((date) => readDay(date, foodByDate, spans).hit),
+  }
 }
 
 async function getPage(

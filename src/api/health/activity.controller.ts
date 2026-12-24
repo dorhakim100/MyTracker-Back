@@ -9,6 +9,7 @@ import {
 } from './activity-google.service'
 import type { ActivityVendor } from './activity-day.model'
 import type { ActivityFrame, ActivityMetric } from './activity-page.service'
+import { isMonthKey } from './activity-dates'
 
 const METRICS: ActivityMetric[] = ['steps', 'calories']
 const FRAMES: ActivityFrame[] = ['week', 'month', 'quarter', 'year']
@@ -41,6 +42,33 @@ export class ActivityController {
     } catch (err) {
       logger.error('Failed to get activity page', err)
       return res.status(500).send({ err: 'Failed to get activity page' })
+    }
+  }
+
+  static async getGoalDates(req: AuthRequest, res: Response) {
+    try {
+      const userId = req.query.userId as string
+      const metric = req.query.metric as ActivityMetric
+      const vendor = (req.query.vendor as ActivityVendor) || 'native'
+      const month = String(req.query.month || '')
+
+      if (!userId || !METRICS.includes(metric) || !isMonthKey(month)) {
+        return res.status(400).send({ err: 'Invalid activity goal dates' })
+      }
+      if (!VENDORS.includes(vendor)) {
+        return res.status(400).send({ err: 'Invalid activity vendor' })
+      }
+
+      const dates = await ActivityPageService.goalDatesForMonth(
+        userId,
+        metric,
+        vendor,
+        month
+      )
+      return res.json(dates)
+    } catch (err) {
+      logger.error('Failed to get activity goal dates', err)
+      return res.status(500).send({ err: 'Failed to get activity goal dates' })
     }
   }
 
