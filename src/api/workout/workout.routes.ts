@@ -28,7 +28,12 @@ async function requireWorkoutRead(
 ) {
   const actorId = String(req.user?._id || req.user?.id || '')
   if (!actorId) return res.status(401).send({ err: 'Not authenticated' })
-  const workout = await Workout.findById(req.params.id).select('forUserId').lean()
+  let workout
+  try {
+    workout = await Workout.findById(req.params.id).select('forUserId').lean()
+  } catch {
+    return res.status(400).send({ err: 'Invalid workout' })
+  }
   if (!workout) return next()
   const ownerId = String(workout.forUserId || '')
   if (await canAccessUser(actorId, ownerId, true)) return next()
@@ -44,7 +49,7 @@ router.get(
   requireLogin,
   WorkoutController.getPublicWorkouts
 )
-router.get('/:id', requireWorkoutRead, WorkoutController.getWorkout)
+router.get('/:id', requireLogin, requireWorkoutRead, WorkoutController.getWorkout)
 router.post('/', bodyUser, WorkoutController.addWorkout)
 router.put(
   '/:id',

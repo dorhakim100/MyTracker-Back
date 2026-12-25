@@ -76,7 +76,9 @@ export class DirectChatController {
       const userId = getUserId(req)
       if (!userId) return res.status(401).send({ err: 'Not authenticated' })
       const txt = String(req.query.txt || '')
-      res.json(await DirectChatService.searchPeople(userId, txt))
+      const skip = Number(req.query.skip || 0)
+      const limit = Number(req.query.limit || 20)
+      res.json(await DirectChatService.searchPeople(userId, txt, skip, limit))
     } catch (err) {
       handleError(res, err, 'Failed to search people')
     }

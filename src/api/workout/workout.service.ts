@@ -99,8 +99,20 @@ export class WorkoutService {
     to?: string
     limit?: number
     all?: boolean
+    skip?: number
   }) {
     const txt = String(filterBy.txt || '').trim()
+    const hasSkip = filterBy.skip !== undefined && filterBy.skip !== null
+    const isPaged =
+      hasSkip ||
+      Boolean(txt) ||
+      Boolean(filterBy.all) ||
+      Boolean(filterBy.from) ||
+      Boolean(filterBy.to) ||
+      Boolean(filterBy.isPublic)
+    const skip = hasSkip ? Math.max(0, Number(filterBy.skip) || 0) : 0
+    const pageSize =
+      filterBy.limit && filterBy.limit > 0 ? filterBy.limit : 10
     const txtMatch = txt
       ? {
           $or: [
@@ -133,6 +145,7 @@ export class WorkoutService {
       { $sort: { isActive: -1, updatedAt: -1 } },
     ]
     if (
+      !isPaged &&
       !txt &&
       !filterBy.all &&
       filterBy.limit &&
@@ -141,6 +154,10 @@ export class WorkoutService {
       !filterBy.to
     ) {
       scopedPipeline.push({ $limit: filterBy.limit })
+    }
+    if (isPaged && (!filterBy.isPublic || filterBy.isPastOnly)) {
+      scopedPipeline.push({ $skip: skip })
+      scopedPipeline.push({ $limit: pageSize })
     }
     scopedPipeline.push(...this.getIsNewInstructionsPipeline())
 
@@ -179,7 +196,7 @@ export class WorkoutService {
     const publicRows = await this.withOwners(publicWorkouts, filterBy.viewerId)
 
     const trainerId = filterBy.trainerId || ''
-    return [...scopedRows, ...publicRows].sort((a, b) => {
+    const rows = [...scopedRows, ...publicRows].sort((a, b) => {
       const rank = (row: { forUserId?: string }) => {
         if (row.forUserId === filterBy.forUserId) return 2
         if (trainerId && row.forUserId === trainerId) return 1
@@ -188,6 +205,8 @@ export class WorkoutService {
       }
       return rank(a) - rank(b)
     })
+    if (!isPaged) return rows
+    return rows.slice(skip, skip + pageSize)
   }
 
   static async withOwners(

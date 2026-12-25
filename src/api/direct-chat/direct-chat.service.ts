@@ -335,7 +335,12 @@ export class DirectChatService {
     return { related, unrelated, byUser, hasMessages }
   }
 
-  static async searchPeople(userId: string, txt: string) {
+  static async searchPeople(
+    userId: string,
+    txt: string,
+    skip = 0,
+    limit = 20
+  ) {
     const actor = await User.findById(userId)
       .select('isTrainer trainersIds')
       .lean()
@@ -374,10 +379,9 @@ export class DirectChatService {
       .select(
         'email details.fullname details.imgUrl details.avatarIcon details.gender'
       )
-      .limit(40)
       .lean()
 
-    return users
+    const sorted = users
       .map((user) => slimPerson(user))
       .sort((a, b) => {
         const aRelated = relatedIds.has(a._id) ? 0 : 1
@@ -385,5 +389,9 @@ export class DirectChatService {
         if (aRelated !== bRelated) return aRelated - bRelated
         return a.details.fullname.localeCompare(b.details.fullname)
       })
+
+    const start = Math.max(0, skip)
+    const pageSize = Math.max(1, limit)
+    return sorted.slice(start, start + pageSize)
   }
 }

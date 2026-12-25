@@ -46,17 +46,31 @@ export class WorkoutController {
     try {
       const viewerId = String(req.user?._id || req.user?.id || '')
       const forUserId = (req.query.forUserId as string) || viewerId
+      const txt = (req.query.txt as string) || ''
+      const from = req.query.from as string | undefined
+      const to = req.query.to as string | undefined
+      const isAll = req.query.all === 'true'
+      const skip =
+        req.query.skip !== undefined ? Number(req.query.skip) || 0 : undefined
+      const isPaged =
+        skip !== undefined ||
+        Boolean(txt) ||
+        isAll ||
+        Boolean(from) ||
+        Boolean(to) ||
+        req.query.isPublic === 'true'
       const workouts = await WorkoutService.search({
         forUserId,
         viewerId,
         trainerId: (req.query.trainerId as string) || undefined,
-        txt: (req.query.txt as string) || '',
+        txt,
         isPastOnly: req.query.isPastOnly === 'true',
         isPublic: req.query.isPublic === 'true',
-        from: req.query.from as string | undefined,
-        to: req.query.to as string | undefined,
-        limit: req.query.limit ? Number(req.query.limit) : 6,
-        all: req.query.all === 'true',
+        from,
+        to,
+        limit: req.query.limit ? Number(req.query.limit) : isPaged ? 10 : 6,
+        all: isAll,
+        skip,
       })
       res.json(workouts)
     } catch (err: any) {
