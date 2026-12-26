@@ -586,6 +586,24 @@ export class ItemService {
     return { items, total, page, limit }
   }
 
+  /** The catalog file may not have fiber and sugar. Read them before it overwrites. */
+  private static async getStoredNutrients(items: Item[]) {
+    const searchIds = items.map((item) => item.searchId).filter(Boolean)
+    const stored = await ItemModel.find({ searchId: { $in: searchIds } })
+      .select('searchId macros estimatedNutrients')
+      .lean()
+    return new Map(
+      stored.map((item) => [
+        item.searchId || '',
+        {
+          fiber: item.macros?.fiber,
+          sugar: item.macros?.sugar,
+          estimatedNutrients: item.estimatedNutrients,
+        },
+      ])
+    )
+  }
+
   static async applyCatalog(items: Item[]) {
     try {
       await ItemModel.collection.dropIndex('name_text')
@@ -596,6 +614,22 @@ export class ItemService {
     const foods = items.filter((item) => item.type === 'food')
     const products = items.filter((item) => item.type === 'product')
 
+    const storedNutrients = await this.getStoredNutrients(items)
+    const withStoredNutrients = (item: Item) => {
+      const stored = storedNutrients.get(item.searchId || '')
+      if (!stored) return {}
+      const { fiber, sugar, estimatedNutrients } = stored
+      const kept = {
+        ...(item.macros.fiber == null && fiber != null && { fiber }),
+        ...(item.macros.sugar == null && sugar != null && { sugar }),
+      }
+      return {
+        macros: { ...item.macros, ...kept },
+        ...(!item.estimatedNutrients &&
+          estimatedNutrients?.length && { estimatedNutrients }),
+      }
+    }
+
     await ItemModel.deleteMany({ type: 'food' })
 
     if (foods.length) {
@@ -605,6 +639,7 @@ export class ItemService {
           void _id
           return {
             ...rest,
+            ...withStoredNutrients(item),
             name: this.toLocalizedName(rest.name),
             isCurated: true,
             popularity: rest.popularity ?? 50,
@@ -623,6 +658,7 @@ export class ItemService {
         {
           $set: {
             ...rest,
+            ...withStoredNutrients(product),
             name: this.toLocalizedName(rest.name),
             type: 'product',
             isCurated: false,
@@ -653,7 +689,32 @@ export class ItemService {
     if (sortBy === 'carbs (low to high)') return { 'macros.carbs': 1, _id: 1 }
     if (sortBy === 'fat (high to low)') return { 'macros.fat': -1, _id: 1 }
     if (sortBy === 'fat (low to high)') return { 'macros.fat': 1, _id: 1 }
+    if (sortBy === 'fiber (high to low)') return { 'macros.fiber': -1, _id: 1 }
+    if (sortBy === 'fiber (low to high)') return { 'macros.fiber': 1, _id: 1 }
+    if (sortBy === 'sugar (high to low)') return { 'macros.sugar': -1, _id: 1 }
+    if (sortBy === 'sugar (low to high)') return { 'macros.sugar': 1, _id: 1 }
     return { popularity: -1, _id: 1 }
+  }
+
+  /** MongoDB puts missing values first when it sorts up. They belong last. */
+  private static async findLowToHigh(
+    query: Record<string, unknown>,
+    nutrient: 'fiber' | 'sugar',
+    skip: number,
+    limit: number
+  ) {
+    return ItemModel.aggregate([
+      { $match: query },
+      {
+        $addFields: {
+          isMissing: { $eq: [{ $type: `$macros.${nutrient}` }, 'missing'] },
+        },
+      },
+      { $sort: { isMissing: 1, [`macros.${nutrient}`]: 1, _id: 1 } },
+      { $skip: skip },
+      { $limit: limit },
+      { $unset: 'isMissing' },
+    ])
   }
 
   static async listByCategory(
@@ -681,12 +742,21 @@ export class ItemService {
 
     const visibleQuery = this.withVisibility(query, userId)
 
+    const lowToHighNutrient =
+      filter.sortBy === 'fiber (low to high)'
+        ? 'fiber'
+        : filter.sortBy === 'sugar (low to high)'
+          ? 'sugar'
+          : null
+
     const [items, total] = await Promise.all([
-      ItemModel.find(visibleQuery)
-        .sort(this.getCategorySort(filter.sortBy))
-        .skip(skip)
-        .limit(limit)
-        .lean(),
+      lowToHighNutrient
+        ? this.findLowToHigh(visibleQuery, lowToHighNutrient, skip, limit)
+        : ItemModel.find(visibleQuery)
+            .sort(this.getCategorySort(filter.sortBy))
+            .skip(skip)
+            .limit(limit)
+            .lean(),
       ItemModel.countDocuments(visibleQuery),
     ])
 

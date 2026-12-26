@@ -15,4 +15,6 @@ export interface Item {
   searchTerms?: string[]
   categories?: string[]
   unit?: 'g' | 'ml'
+  /** Values taken from a similar product, not from the exact label. */
+  estimatedNutrients?: ('fiber' | 'sugar')[]
 }

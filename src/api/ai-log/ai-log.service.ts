@@ -23,6 +23,8 @@ function per100g(item: AiLogGeminiItem) {
     protein: item.proteinPer100g,
     carbs: item.carbsPer100g,
     fat: item.fatPer100g,
+    fiber: item.fiberPer100g,
+    sugar: item.sugarPer100g,
   }
 }
 
@@ -36,6 +38,7 @@ function toClientItem(item: IItem) {
     type: item.type,
     categories: item.categories,
     unit: item.unit,
+    estimatedNutrients: item.estimatedNutrients,
   }
 }
 
@@ -119,6 +122,8 @@ export class AiLogService {
             protein: catalog.macros.protein,
             carbs: catalog.macros.carbs,
             fat: catalog.macros.fat,
+            fiber: catalog.macros.fiber,
+            sugar: catalog.macros.sugar,
           },
           source: 'catalog',
           item: toClientItem(catalog),
@@ -147,12 +152,16 @@ export class AiLogService {
               protein: oil.macros.protein,
               carbs: oil.macros.carbs,
               fat: oil.macros.fat,
+              fiber: oil.macros.fiber,
+              sugar: oil.macros.sugar,
             }
           : {
               calories: caloriesFromMacros(0, 0, 100),
               protein: 0,
               carbs: 0,
               fat: 100,
+              fiber: 0,
+              sugar: 0,
             },
         source: 'oil' as const,
         item: oil ? toClientItem(oil) : undefined,

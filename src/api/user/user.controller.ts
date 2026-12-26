@@ -79,6 +79,8 @@ export class UserController {
         message.includes('dailyStepsGoal') ||
         message.includes('isRpeRir') ||
         message.includes('isWorkoutsPublic') ||
+        message.includes('isTrackFiber') ||
+        message.includes('isTrackSugar') ||
         message.includes('must be a valid unit')
       res.status(isValidationError ? 400 : 500).send({ err: message })
     }

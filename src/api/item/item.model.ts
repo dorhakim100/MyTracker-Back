@@ -18,6 +18,7 @@ export interface IItem extends mongoose.Document {
   categories?: string[]
   createdBy?: string
   unit?: 'g' | 'ml'
+  estimatedNutrients?: ('fiber' | 'sugar')[]
 }
 
 const itemSchema = new mongoose.Schema(
@@ -83,6 +84,12 @@ const itemSchema = new mongoose.Schema(
     unit: {
       type: String,
       enum: ['g', 'ml'],
+      required: false,
+    },
+    estimatedNutrients: {
+      type: [String],
+      enum: ['fiber', 'sugar'],
+      default: undefined,
       required: false,
     },
   },

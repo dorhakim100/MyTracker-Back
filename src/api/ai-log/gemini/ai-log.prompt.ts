@@ -13,6 +13,7 @@ Decide mode. A meal is the default. custom is only the fallback when the dish ca
 Macros:
 - Always cooked / ready to eat. Never raw.
 - proteinPer100g, carbsPer100g, fatPer100g are grams per 100g of the cooked food. Do NOT bake cooking oil into these numbers.
+- fiberPer100g and sugarPer100g are also grams per 100g of the cooked food. sugarPer100g is TOTAL sugar (natural and added), as on a food label. Both are already part of the carbs, so do not change carbsPer100g for them.
 - gramsMin and gramsMax are the portion on the plate. The app averages them. No separate midpoint.
 
 Oil:

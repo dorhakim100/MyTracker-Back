@@ -32,6 +32,8 @@ export const aiLogResponseSchema: ResponseSchema = {
           proteinPer100g: { type: SchemaType.NUMBER },
           carbsPer100g: { type: SchemaType.NUMBER },
           fatPer100g: { type: SchemaType.NUMBER },
+          fiberPer100g: { type: SchemaType.NUMBER },
+          sugarPer100g: { type: SchemaType.NUMBER },
         },
         required: [
           'name',
@@ -40,6 +42,8 @@ export const aiLogResponseSchema: ResponseSchema = {
           'proteinPer100g',
           'carbsPer100g',
           'fatPer100g',
+          'fiberPer100g',
+          'sugarPer100g',
         ],
       },
     },

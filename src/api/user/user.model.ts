@@ -27,6 +27,8 @@ export interface IUser extends mongoose.Document {
   activeWorkoutsCount?: number
   isRpeRir?: boolean
   isWorkoutsPublic?: boolean
+  isTrackFiber?: boolean
+  isTrackSugar?: boolean
   weightUnit?: 'kg' | 'lbs'
   heightUnit?: 'cm' | 'ft'
   foodUnit?: 'g' | 'oz'
@@ -142,6 +144,14 @@ const userSchema = new mongoose.Schema(
     },
     isWorkoutsPublic: {
       type: Boolean,
+    },
+    isTrackFiber: {
+      type: Boolean,
+      default: false,
+    },
+    isTrackSugar: {
+      type: Boolean,
+      default: false,
     },
     weightUnit: {
       type: String,

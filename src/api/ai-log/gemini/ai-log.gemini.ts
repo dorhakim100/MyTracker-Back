@@ -14,6 +14,8 @@ export interface AiLogGeminiItem {
   proteinPer100g: number
   carbsPer100g: number
   fatPer100g: number
+  fiberPer100g?: number
+  sugarPer100g?: number
 }
 
 export interface AiLogGeminiResult {
@@ -30,6 +32,8 @@ interface RawItem {
   proteinPer100g?: unknown
   carbsPer100g?: unknown
   fatPer100g?: unknown
+  fiberPer100g?: unknown
+  sugarPer100g?: unknown
 }
 
 interface RawResult {
@@ -58,6 +62,14 @@ async function fetchImageAsBase64(
   return { base64: buffer.toString('base64'), mimeType }
 }
 
+/** A bad value drops only this field, not the whole item. */
+function readOptionalGrams(value: unknown) {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+    return undefined
+  }
+  return Math.round(value * 10) / 10
+}
+
 function parseItem(raw: RawItem): AiLogGeminiItem | null {
   const name = typeof raw.name === 'string' ? raw.name.trim() : ''
   const gramsMin = Number(raw.gramsMin)
@@ -78,6 +90,8 @@ function parseItem(raw: RawItem): AiLogGeminiItem | null {
     proteinPer100g: Math.max(0, proteinPer100g),
     carbsPer100g: Math.max(0, carbsPer100g),
     fatPer100g: Math.max(0, fatPer100g),
+    fiberPer100g: readOptionalGrams(raw.fiberPer100g),
+    sugarPer100g: readOptionalGrams(raw.sugarPer100g),
   }
 }
 

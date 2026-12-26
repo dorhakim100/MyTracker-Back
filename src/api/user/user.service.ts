@@ -364,6 +364,8 @@ export class UserService {
         ...user,
         isRpeRir: user.isRpeRir !== false,
         isWorkoutsPublic: user.isWorkoutsPublic !== false,
+        isTrackFiber: user.isTrackFiber === true,
+        isTrackSugar: user.isTrackSugar === true,
         weightUnit: user.weightUnit === 'lbs' ? 'lbs' : 'kg',
         heightUnit: user.heightUnit === 'ft' ? 'ft' : 'cm',
         foodUnit: user.foodUnit === 'oz' ? 'oz' : 'g',
@@ -427,6 +429,18 @@ export class UserService {
         throw new Error('isWorkoutsPublic must be a boolean')
       }
       if (
+        'isTrackFiber' in sanitized &&
+        typeof sanitized.isTrackFiber !== 'boolean'
+      ) {
+        throw new Error('isTrackFiber must be a boolean')
+      }
+      if (
+        'isTrackSugar' in sanitized &&
+        typeof sanitized.isTrackSugar !== 'boolean'
+      ) {
+        throw new Error('isTrackSugar must be a boolean')
+      }
+      if (
         'weightUnit' in sanitized &&
         sanitized.weightUnit !== 'kg' &&
         sanitized.weightUnit !== 'lbs'
@@ -483,7 +497,13 @@ export class UserService {
     body: Record<string, unknown> | null
   ) {
     try {
-      const boolFields = ['isFixedMenu', 'isRpeRir', 'isWorkoutsPublic'] as const
+      const boolFields = [
+        'isFixedMenu',
+        'isRpeRir',
+        'isWorkoutsPublic',
+        'isTrackFiber',
+        'isTrackSugar',
+      ] as const
       const unitFields = {
         weightUnit: ['kg', 'lbs'],
         heightUnit: ['cm', 'ft'],

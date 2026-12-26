@@ -4,7 +4,13 @@ export interface IGoal {
   userId: string
   title: string
   dailyCalories: number
-  macros: Partial<{ protein: number; carbs: number; fat: number }>
+  macros: Partial<{
+    protein: number
+    carbs: number
+    fat: number
+    fiber: number
+    sugar: number
+  }>
   startDate: number
   endDate: number | null
   isSelected: boolean

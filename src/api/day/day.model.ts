@@ -5,6 +5,8 @@ export interface DayGoal {
   protein: number
   carbs: number
   fat: number
+  fiber?: number
+  sugar?: number
 }
 
 export interface IDay extends mongoose.Document {
@@ -50,6 +52,8 @@ const daySchema = new mongoose.Schema(
           protein: Number,
           carbs: Number,
           fat: Number,
+          fiber: Number,
+          sugar: Number,
         },
         { _id: false }
       ),

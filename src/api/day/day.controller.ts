@@ -147,5 +147,21 @@ function readDayGoal(value: DayGoal | undefined): DayGoal | null {
   const fat = Math.round(Number(value.fat))
   const numbers = [calories, protein, carbs, fat]
   if (!numbers.every((n) => Number.isFinite(n) && n >= 0)) return null
-  return { calories, protein, carbs, fat }
+  const fiber = readOptionalGrams(value.fiber)
+  const sugar = readOptionalGrams(value.sugar)
+  return {
+    calories,
+    protein,
+    carbs,
+    fat,
+    ...(fiber !== undefined && { fiber }),
+    ...(sugar !== undefined && { sugar }),
+  }
+}
+
+function readOptionalGrams(value: number | undefined | null) {
+  if (value == null) return undefined
+  const grams = Math.round(Number(value))
+  if (!Number.isFinite(grams) || grams < 0) return undefined
+  return grams
 }
