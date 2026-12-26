@@ -297,6 +297,7 @@ export class InstructionsService {
         return {
           weekNumber: instruction.weekNumber,
           isDone: instruction.isDone,
+          type: instruction.type,
         }
       })
 

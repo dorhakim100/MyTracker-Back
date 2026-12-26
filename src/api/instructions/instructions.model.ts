@@ -1,6 +1,8 @@
 import { ExerciseInstructions } from '@/types/Exercise/ExerciseInstructions'
 import mongoose from 'mongoose'
 
+export type InstructionsType = 'regular' | 'deload' | 'peak'
+
 export interface IInstructions extends mongoose.Document {
   workoutId: string
   exercises: ExerciseInstructions[]
@@ -10,6 +12,7 @@ export interface IInstructions extends mongoose.Document {
   isDone: boolean
   isFinished: boolean
   isEmpty: boolean
+  type?: InstructionsType
 }
 
 const instructionsSchema = new mongoose.Schema(
@@ -49,6 +52,10 @@ const instructionsSchema = new mongoose.Schema(
     isEmpty: {
       type: Boolean,
       default: false,
+    },
+    type: {
+      type: String,
+      default: 'regular',
     },
   },
   {
